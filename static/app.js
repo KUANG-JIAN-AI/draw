@@ -13,6 +13,7 @@ import { createAiImageController } from "./js/ai-image.js";
 import { createCanvasController } from "./js/canvas.js";
 import { createGestureOverlay } from "./js/gesture-overlay.js";
 import { createRoomController } from "./js/socket-room.js";
+import { createCameraSource, pickCameraId, readSavedCameraId, saveCameraId } from "./js/camera-source.js";
 
 const t = window.t;
 const setLanguage = window.setLanguage;
@@ -690,31 +691,76 @@ const getLanguage = window.getLanguage;
 
   // --- Camera ---
 
+  const cameraSelect = document.querySelector("#cameraSelect");
+  const cameraSource = createCameraSource({
+    video,
+    onFrame: (image) => hands?.send({ image }),
+  });
+
+  async function listVideoDevices() {
+    if (!navigator.mediaDevices?.enumerateDevices) return [];
+    return cameraSource.listCameras();
+  }
+
+  async function refreshCameraList() {
+    if (!cameraSelect) return;
+    const cameras = await listVideoDevices().catch(() => []);
+    // Before camera permission is granted, browsers hide labels and ids.
+    const named = cameras.filter(device => device.deviceId && device.label);
+    const current = cameraSource.activeDeviceId() || readSavedCameraId();
+    cameraSelect.replaceChildren(new Option(t("camera_default"), ""));
+    named.forEach(device => cameraSelect.append(new Option(device.label, device.deviceId)));
+    cameraSelect.value = named.some(device => device.deviceId === current) ? current : "";
+    cameraSelect.title = cameraSource.activeResolution();
+  }
+
+  function resetCameraGestureState() {
+    twoHandZoom = null;
+    resetDrawingGestureState();
+    handSelection.reset();
+    setMenuOpen(false);
+    fistLatch.reset();
+    handGestureTracker.reset();
+    resetGestureSelection();
+    gestureOverlay.draw(null, null, null);
+  }
+
+  // Open a camera; if a remembered camera is gone (e.g. the iPhone was
+  // unplugged or is out of range), forget it and fall back to the default.
+  async function openCamera(deviceId) {
+    try {
+      await cameraSource.start(deviceId);
+    } catch (error) {
+      const unavailable = ["OverconstrainedError", "NotFoundError", "NotReadableError"].includes(error?.name);
+      if (!deviceId || !unavailable) throw error;
+      saveCameraId("");
+      await cameraSource.start("");
+    }
+  }
+
+  async function stopCamera() {
+    cameraSource.stop();
+    await hands?.close();
+    camera = null;
+    hands = null;
+    resetCameraGestureState();
+    document.body.classList.remove("camera-active");
+    cameraButton.textContent = t("camera_button");
+    setStatus(t("camera_stopped"));
+  }
+
   async function startCamera() {
     if (camera) {
-      await camera.stop();
-      video.srcObject?.getTracks().forEach(track => track.stop());
-      await hands?.close();
-      camera = null;
-      hands = null;
-      twoHandZoom = null;
-      handSelection.reset();
-      setMenuOpen(false);
-      fistLatch.reset();
-      handGestureTracker.reset();
-      resetGestureSelection();
-      gestureOverlay.draw(null, null, null);
-      document.body.classList.remove("camera-active");
-      cameraButton.textContent = t("camera_button");
-      setStatus(t("camera_stopped"));
+      await stopCamera();
       return;
     }
-    if (!window.Hands || !window.Camera) {
+    if (!window.Hands) {
       setStatus("loading_gesture_lib", "error");
       return;
     }
 
     cameraButton.disabled = true;
+    if (cameraSelect) cameraSelect.disabled = true;
     setStatus("requesting_camera", "ready");
 
     try {
@@ -729,28 +775,53 @@ const getLanguage = window.getLanguage;
       });
       hands.onResults(handleHandsResult);
 
-      camera = new window.Camera(video, {
-        onFrame: async () => {
-          await hands.send({ image: video });
-        },
-        width: 1280,
-        height: 720,
-      });
+      const savedId = readSavedCameraId();
+      await openCamera(pickCameraId(await listVideoDevices(), savedId));
 
-      await camera.start();
-      cameraButton.disabled = false;
+      // Camera labels only become visible after permission is granted, so on
+      // the very first start switch to the iPhone once we can recognise it.
+      if (!savedId) {
+        const phoneId = pickCameraId(await listVideoDevices(), "");
+        if (phoneId && phoneId !== cameraSource.activeDeviceId()) {
+          await openCamera(phoneId);
+          saveCameraId(phoneId);
+        }
+      }
+
+      camera = cameraSource;
       cameraButton.textContent = t("camera_stop");
       document.body.classList.add("camera-active");
       setStatus("camera_ready", "ready");
     } catch (error) {
-      video.srcObject?.getTracks().forEach(track => track.stop());
+      cameraSource.stop();
       await hands?.close();
       camera = null;
       hands = null;
       console.error(error);
-      cameraButton.disabled = false;
       cameraButton.textContent = t("camera_button");
       setStatus("camera_error", "error");
+    } finally {
+      cameraButton.disabled = false;
+      if (cameraSelect) cameraSelect.disabled = false;
+      await refreshCameraList();
+    }
+  }
+
+  async function switchCamera(deviceId) {
+    saveCameraId(deviceId);
+    if (!camera) return;
+    cameraSelect.disabled = true;
+    resetCameraGestureState();
+    try {
+      await openCamera(deviceId);
+      setStatus("camera_switched", "ready");
+    } catch (error) {
+      console.error(error);
+      await stopCamera();
+      setStatus("camera_error", "error");
+    } finally {
+      cameraSelect.disabled = false;
+      await refreshCameraList();
     }
   }
 
@@ -844,6 +915,9 @@ const getLanguage = window.getLanguage;
     });
   }
   cameraButton.addEventListener("click", startCamera);
+  cameraSelect?.addEventListener("change", () => switchCamera(cameraSelect.value));
+  navigator.mediaDevices?.addEventListener?.("devicechange", () => refreshCameraList());
+  refreshCameraList();
   eraserButton.addEventListener("click", toggleEraser);
   undoButton.addEventListener("click", undoDrawing);
   clearButton.addEventListener("click", () => clearDrawing());
@@ -886,6 +960,7 @@ const getLanguage = window.getLanguage;
   });
   window.addEventListener("language-changed", () => {
     cameraButton.textContent = t(camera ? "camera_stop" : "camera_button");
+    refreshCameraList();
   });
   updateGestureAiControls();
   canvas.resize(gestureOverlay.context);

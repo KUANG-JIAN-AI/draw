@@ -206,6 +206,13 @@ Object.assign(translations.ja, {
   camera_ready: "カメラ起動済み：つまみを解除して約0.5秒握るとツール表示。つまんで描画",
 });
 
+Object.assign(translations.zh, {
+  camera_source: "选择摄像头", camera_default: "默认摄像头", camera_switched: "已切换摄像头",
+});
+Object.assign(translations.ja, {
+  camera_source: "カメラを選択", camera_default: "既定のカメラ", camera_switched: "カメラを切り替えました",
+});
+
 function initialLanguage() {
   try {
     const saved = localStorage.getItem("language");

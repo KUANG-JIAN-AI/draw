@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title data-i18n="title">エアジェスチャー画板</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}?v=1.1.0">
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}?v=1.2.0">
   </head>
   <body>
     <main class="app">
@@ -16,6 +16,9 @@
 
         <div class="toolbar-strip">
           <button id="cameraButton" class="tool-button primary" type="button" data-i18n="camera_button">开启摄像头</button>
+          <select id="cameraSelect" class="camera-select" aria-label="选择摄像头" data-i18n-label="camera_source">
+            <option value="">默认摄像头</option>
+          </select>
 
           <div class="tool-group color-group" aria-label="颜色">
             <button class="swatch active" type="button" data-color="#111827" style="--swatch:#111827" aria-label="黑色"></button>
@@ -176,7 +179,6 @@
       </section>
     </main>
 
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" integrity="sha384-q1KhAZhJcJXr3zfC3Tz07pBqQSabwFIZhXlmlUAB8s0zk4ETWERkIKGBCFQ5Jc3e" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" integrity="sha384-oHwoZ9HyKv5ark5VOH+XWdbNfmhYtptAOBuV8plz6mAfXvTA6d8fULuYllWouEK2" crossorigin="anonymous"></script>
     <script src="https://cdn.socket.io/4.7.2/socket.io.min.js" integrity="sha384-mZLF4UVrpi/QTWPA7BjNPEnkIfRFn4ZEO3Qt/HFklTJBj/gBOV8G3HcKn4NfQblz" crossorigin="anonymous"></script>
     <script src="{{ url_for('static', filename='i18n.js') }}"></script>

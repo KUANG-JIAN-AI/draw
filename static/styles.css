@@ -1037,3 +1037,21 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .gesture-menu { box-sizing: border-box; }
 
 .gesture-menu { max-height: none; overflow: visible; transform: translate(-50%, -50%) scale(var(--menu-scale, 1)); transform-origin: center; }
+
+.toolbar .camera-select {
+  min-height: 34px;
+  max-width: 180px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--ink);
+  font-size: .875rem;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.toolbar .camera-select:disabled {
+  opacity: .6;
+  cursor: wait;
+}
