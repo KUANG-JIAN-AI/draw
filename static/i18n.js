@@ -45,7 +45,7 @@ const translations = {
     // Status messages
     loading_gesture_lib: "手势识别库还没有加载完成，请稍后再试",
     requesting_camera: "正在请求摄像头权限",
-    put_hand: "把手放进画面：食指停在工具上一会儿可选择，捏合画画，张开手掌拖动画布",
+    put_hand: "未检测到手，请把整只手移回镜头画面。",
     camera_ready: "食指停在工具上一会儿可选择，捏合画画，张开手掌拖动画布",
     move_to_toolbar: "移到中间工具条停住可选择；捏合画画，张开手掌拖动画布",
     select_hover: "停住选择",
@@ -119,7 +119,7 @@ const translations = {
     // Status messages
     loading_gesture_lib: "ジェスチャー認識ライブラリがまだロードされていません。もう少しお待ちください。",
     requesting_camera: "カメラの権限をリクエスト中です",
-    put_hand: "手をカメラの前に置いてください。人差し指をツールの上に置くと自動的に選択されます。ピンチで描画、手を開くとキャンバスを移動できます。",
+    put_hand: "手を検出できません。手全体をカメラの画面内に戻してください。",
     camera_ready: "人差し指をツールの上に置くと自動的に選択されます。ピンチで描画、手を開くとキャンバスを移動できます。",
     move_to_toolbar: "ツールバーの中央に移動して停止すると選択できます。ピンチで描画、手を開くとキャンバスを移動できます。",
     select_hover: "選択するために停止",
@@ -216,6 +216,9 @@ Object.assign(translations.ja, {
 Object.assign(translations.zh, {
   guide_title: "手势指南",
   guide_intro: "开启摄像头，把整只手放进画面。",
+  guide_boundary: "让整只手尽量留在虚线框内。",
+  tracking_camera_edge: "手太靠近边缘，请把整只手移回框内。",
+  tracking_outside_paper: "请把指针移到白色画纸内。",
   guide_draw: "画画",
   guide_draw_hint: "单手捏合拇指和食指，移动落笔。松开抬笔。",
   guide_pan: "拖动画布",
@@ -229,6 +232,9 @@ Object.assign(translations.zh, {
 Object.assign(translations.ja, {
   guide_title: "ジェスチャーガイド",
   guide_intro: "カメラをオンにして、手全体を画面に映します。",
+  guide_boundary: "手全体をできるだけ点線の内側に収めます。",
+  tracking_camera_edge: "手が端に近すぎます。手全体を点線の内側に戻してください。",
+  tracking_outside_paper: "ポインターを白い描画領域の内側に移動してください。",
   guide_draw: "描く",
   guide_draw_hint: "片手の親指と人差し指をつまんで動かすと描けます。指を離すとペンが上がります。",
   guide_pan: "キャンバスを移動",

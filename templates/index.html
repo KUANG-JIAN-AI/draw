@@ -78,6 +78,7 @@
 
       <section class="stage" aria-label="手势画布">
         <canvas id="drawingCanvas"></canvas>
+        <div class="gesture-boundary" aria-hidden="true"></div>
         <canvas id="gestureCanvas"></canvas>
         <aside class="gesture-guide" aria-labelledby="gestureGuideToggle">
           <button id="gestureGuideToggle" class="tool-button gesture-guide-toggle" type="button" aria-expanded="false" aria-controls="gestureGuideContent">
@@ -85,6 +86,7 @@
           </button>
           <div id="gestureGuideContent" class="gesture-guide-content" role="region" aria-labelledby="gestureGuideToggle" tabindex="0" hidden>
             <p data-i18n="guide_intro">开启摄像头，把整只手放进画面。</p>
+            <p data-i18n="guide_boundary">让整只手尽量留在虚线框内。</p>
             <ul>
               <li><span class="gesture-guide-icon" aria-hidden="true">🤏</span><div><strong data-i18n="guide_draw">画画</strong><p data-i18n="guide_draw_hint">单手捏合拇指和食指，移动落笔。松开抬笔。</p></div></li>
               <li><span class="gesture-guide-icon" aria-hidden="true">✋</span><div><strong data-i18n="guide_pan">拖动画布</strong><p data-i18n="guide_pan_hint">张开一只手，移动手掌。</p></div></li>

@@ -4,15 +4,13 @@ import { landmarkToPoint } from "./geometry.js";
 export function createGestureOverlay({ gestureCanvas, getBrushSize }) {
   const gestureCtx = gestureCanvas.getContext("2d");
 
-  function drawPointer(point, isPinching, tool, fist = false) {
+  function drawPointer(point, isPinching, tool, fist, nearCameraEdge) {
     const indicatorSize = Math.max(10, getBrushSize() * (isPinching ? 0.82 : 0.72));
-    const color = tool
-      ? "rgba(245,158,11,0.92)"
-      : fist
-        ? "rgba(124,58,237,0.92)"
-      : isPinching
-        ? "rgba(225,29,72,0.9)"
-        : "rgba(15,118,110,0.88)";
+    let color = "rgba(15,118,110,0.88)";
+    if (tool) color = "rgba(245,158,11,0.92)";
+    else if (fist) color = "rgba(124,58,237,0.92)";
+    else if (nearCameraEdge) color = "rgba(234,88,12,0.95)";
+    else if (isPinching) color = "rgba(225,29,72,0.9)";
 
     gestureCtx.beginPath();
     gestureCtx.arc(point.x, point.y, indicatorSize, 0, Math.PI * 2);
@@ -52,7 +50,7 @@ export function createGestureOverlay({ gestureCanvas, getBrushSize }) {
       gestureCtx.fill();
     }
 
-    drawPointer(point, isPinching, tool, Boolean(state?.isFist));
+    drawPointer(point, isPinching, tool, state?.isFist, state?.nearCameraEdge);
   }
 
   function drawZoom(hands, { active, scale, label, hint }) {

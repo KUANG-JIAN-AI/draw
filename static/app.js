@@ -1,5 +1,5 @@
 import { createFistLatch, createHandGestureTracker } from "./js/gesture-menu.js";
-import { HOLD_TO_SELECT_MS } from "./js/constants.js";
+import { DRAWING_EDGE_MARGIN, HOLD_TO_SELECT_MS } from "./js/constants.js";
 import { createHandSelection } from "./js/hand-selection.js";
 import {
   distance,
@@ -22,6 +22,7 @@ const getLanguage = window.getLanguage;
   const video = document.querySelector("#cameraView");
   const drawingCanvas = document.querySelector("#drawingCanvas");
   const gestureCanvas = document.querySelector("#gestureCanvas");
+  document.querySelector(".gesture-boundary").style.setProperty("--edge-margin", `${DRAWING_EDGE_MARGIN * 100}%`);
   const swatches = [...document.querySelectorAll(".toolbar .swatch")];
   const customColor = document.querySelector("#customColor");
   const sizeOptions = [...document.querySelectorAll(".size-option")];
@@ -331,15 +332,14 @@ const getLanguage = window.getLanguage;
   }
 
   function hasStableDrawingLandmarks(landmarks) {
-    const edgeMargin = 0.04;
     const keyPoints = [0, 4, 5, 8, 9, 12, 17, 20];
     return keyPoints.every((index) => {
       const landmark = landmarks[index];
       return (
-        landmark.x > edgeMargin &&
-        landmark.x < 1 - edgeMargin &&
-        landmark.y > edgeMargin &&
-        landmark.y < 1 - edgeMargin
+        landmark.x > DRAWING_EDGE_MARGIN &&
+        landmark.x < 1 - DRAWING_EDGE_MARGIN &&
+        landmark.y > DRAWING_EDGE_MARGIN &&
+        landmark.y < 1 - DRAWING_EDGE_MARGIN
       );
     });
   }
@@ -542,7 +542,7 @@ const getLanguage = window.getLanguage;
       resetDrawingGestureState();
       setHoveredGestureTool(null);
       gestureOverlay.draw(null, null, null);
-      setTrackingStatus("put_hand", "ready");
+      if (!menuOpen) setTrackingStatus("put_hand", "ready");
       return;
     }
 
@@ -574,7 +574,9 @@ const getLanguage = window.getLanguage;
     // Keep the last good sample while a curled-hand release is being confirmed.
     if (pinchUncertain) return;
 
-    const canDraw = isPinching && !openPalm && hasStableDrawingLandmarks(landmarks);
+    const wantsToDraw = isPinching && !openPalm;
+    const nearCameraEdge = wantsToDraw && !hasStableDrawingLandmarks(landmarks);
+    const canDraw = wantsToDraw && !nearCameraEdge;
     const isPanning = openPalm;
     const tool = isPinching && !openPalm ? null : findGestureToolAt(indexPoint);
 
@@ -602,7 +604,8 @@ const getLanguage = window.getLanguage;
     const pointerPoint = canDraw && !filling ? { x: worldPoint.x * viewport.scale + viewport.x, y: worldPoint.y * viewport.scale + viewport.y } : indexPoint;
     setHoveredGestureTool(tool);
     gestureOverlay.draw(landmarks, pointerPoint, {
-      isPinching: isPinching && !openPalm,
+      isPinching: wantsToDraw,
+      nearCameraEdge,
       isPanning,
       tool,
     });
@@ -640,7 +643,8 @@ const getLanguage = window.getLanguage;
       return;
     }
 
-    if (canDraw && !roomController.isJoining() && isInsideWorld(worldPoint)) {
+    const outsidePaper = canDraw && !isInsideWorld(worldPoint);
+    if (canDraw && !roomController.isJoining() && !outsidePaper) {
       if (filling) {
         if (!pinchWasDown) fillAt(worldPoint);
         pinchWasDown = true;
@@ -683,7 +687,13 @@ const getLanguage = window.getLanguage;
     } else {
       if (stroke) stroke.eligible = false;
       lastPoint = null;
-      setTrackingStatus("move_to_toolbar", "ready");
+      if (nearCameraEdge) {
+        setTrackingStatus("tracking_camera_edge", "ready");
+      } else if (outsidePaper) {
+        setTrackingStatus("tracking_outside_paper", "ready");
+      } else {
+        setTrackingStatus("move_to_toolbar", "ready");
+      }
     }
 
     pinchWasDown = canDraw;
