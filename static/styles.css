@@ -983,9 +983,61 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .stage .hud { max-width: min(620px, calc(100% - 340px)); }
 }
 
-.zoom-help { display: none; position: absolute; z-index: 5; right: 14px; bottom: 76px; max-width: min(320px, calc(100% - 28px)); padding: 8px 12px; border-radius: 8px; background: #ffffffed; color: var(--ink); font-size: 12px; pointer-events: none; }
-.camera-active .zoom-help { display: block; }
-@media (max-width: 860px) { .zoom-help { bottom: auto; top: 156px; } }
+.gesture-guide {
+  position: absolute;
+  z-index: 6;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-height: calc(100% - 90px);
+}
+
+.gesture-menu-open .gesture-guide { display: none; }
+
+.gesture-guide-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: #fff;
+}
+
+.gesture-guide-toggle::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.gesture-guide-toggle[aria-expanded="true"]::after { transform: rotate(225deg); }
+
+.gesture-guide-content {
+  box-sizing: border-box;
+  width: 220px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 2px 12px #17203318;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.gesture-guide-content p { margin: 0; }
+.gesture-guide-content ul { display: grid; gap: 10px; margin: 10px 0; padding: 0; list-style: none; }
+.gesture-guide-content li { display: grid; grid-template-columns: 42px 1fr; align-items: start; gap: 8px; }
+.gesture-guide-content strong { display: block; color: #163e38; }
+.gesture-guide-icon { text-align: center; font-size: 20px; }
+.gesture-guide-icon-pair { font-size: 12px; line-height: 30px; white-space: nowrap; }
+.gesture-guide-footer { padding-top: 8px; border-top: 1px solid var(--line); }
 
 /* Compare the exact generation input and output at equal visual sizes. */
 .stage .ai-panel { width: min(640px, calc(100% - 190px)); }
@@ -999,6 +1051,27 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 @media (max-width: 860px) {
   .stage .ai-panel { width: auto; max-height: 55dvh; }
   .image-comparison { gap: 8px; padding: 8px; }
+}
+
+@media (min-width: 861px) {
+  .stage:not(.gesture-menu-open):has(.gesture-guide-content:not([hidden])) .ai-panel {
+    width: min(640px, calc(100% - 292px));
+  }
+}
+
+@media (max-width: 860px) {
+  .gesture-guide { right: 10px; }
+  .gesture-guide-toggle { font-size: 13px; }
+  .gesture-guide-content { max-width: calc(100vw - 38px); }
+  .camera-active .gesture-guide { max-height: calc(100% - 270px); }
+  .stage:has(.ai-panel:not([hidden])) .gesture-guide { max-height: calc(100% - 306px); }
+  .camera-active .stage:not(.gesture-menu-open):has(.gesture-guide-content:not([hidden])),
+  .stage:not(.gesture-menu-open):has(.gesture-guide-content:not([hidden])):has(.ai-panel:not([hidden])) {
+    min-height: max(70dvh, 430px);
+  }
+  .stage:not(.gesture-menu-open):has(.gesture-guide-content:not([hidden])) .ai-panel {
+    max-height: 150px;
+  }
 }
 
 .comfort-tools { flex-wrap: wrap; gap: 8px; }

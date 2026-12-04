@@ -213,6 +213,33 @@ Object.assign(translations.ja, {
   camera_source: "カメラを選択", camera_default: "既定のカメラ", camera_switched: "カメラを切り替えました",
 });
 
+Object.assign(translations.zh, {
+  guide_title: "手势指南",
+  guide_intro: "开启摄像头，把整只手放进画面。",
+  guide_draw: "画画",
+  guide_draw_hint: "单手捏合拇指和食指，移动落笔。松开抬笔。",
+  guide_pan: "拖动画布",
+  guide_pan_hint: "张开一只手，移动手掌。",
+  guide_zoom: "缩放画布",
+  guide_zoom_hint: "双手各自捏合拇指和食指，拉开放大，靠近缩小。",
+  guide_tools: "快捷工具",
+  guide_tools_hint: "先松开捏合，再握拳约 0.5 秒打开。松拳后，用食指指向按钮并停留约 0.8 秒。",
+  guide_footer: "关工具后可继续画画、拖动和缩放。再次握拳或点「工具」即可关闭。",
+});
+Object.assign(translations.ja, {
+  guide_title: "ジェスチャーガイド",
+  guide_intro: "カメラをオンにして、手全体を画面に映します。",
+  guide_draw: "描く",
+  guide_draw_hint: "片手の親指と人差し指をつまんで動かすと描けます。指を離すとペンが上がります。",
+  guide_pan: "キャンバスを移動",
+  guide_pan_hint: "片手を開き、そのまま手のひらを動かします。",
+  guide_zoom: "拡大・縮小",
+  guide_zoom_hint: "両手で親指と人差し指をつまみ、両手の間隔を広げると拡大、狭めると縮小します。",
+  guide_tools: "クイックツール",
+  guide_tools_hint: "つまみを解除し、約0.5秒握ると開きます。手を開き、人差し指でボタンを約0.8秒指します。",
+  guide_footer: "再び手を握るか「ツール」を押すと閉じます。閉じると描画・移動・拡大縮小を再開できます。",
+});
+
 function initialLanguage() {
   try {
     const saved = localStorage.getItem("language");

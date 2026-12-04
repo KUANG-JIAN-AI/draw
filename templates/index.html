@@ -79,7 +79,21 @@
       <section class="stage" aria-label="手势画布">
         <canvas id="drawingCanvas"></canvas>
         <canvas id="gestureCanvas"></canvas>
-        <div class="zoom-help" data-i18n="menu_canvas_hint">双手捏合缩放；松手抬笔；精细模式下笔尖移动减半；填色时捏合一次</div>
+        <aside class="gesture-guide" aria-labelledby="gestureGuideToggle">
+          <button id="gestureGuideToggle" class="tool-button gesture-guide-toggle" type="button" aria-expanded="false" aria-controls="gestureGuideContent">
+            <span data-i18n="guide_title">手势指南</span>
+          </button>
+          <div id="gestureGuideContent" class="gesture-guide-content" role="region" aria-labelledby="gestureGuideToggle" tabindex="0" hidden>
+            <p data-i18n="guide_intro">开启摄像头，把整只手放进画面。</p>
+            <ul>
+              <li><span class="gesture-guide-icon" aria-hidden="true">🤏</span><div><strong data-i18n="guide_draw">画画</strong><p data-i18n="guide_draw_hint">单手捏合拇指和食指，移动落笔。松开抬笔。</p></div></li>
+              <li><span class="gesture-guide-icon" aria-hidden="true">✋</span><div><strong data-i18n="guide_pan">拖动画布</strong><p data-i18n="guide_pan_hint">张开一只手，移动手掌。</p></div></li>
+              <li><span class="gesture-guide-icon gesture-guide-icon-pair" aria-hidden="true">🤏↔🤏</span><div><strong data-i18n="guide_zoom">缩放画布</strong><p data-i18n="guide_zoom_hint">双手各自捏合拇指和食指，拉开放大，靠近缩小。</p></div></li>
+              <li><span class="gesture-guide-icon" aria-hidden="true">👊</span><div><strong data-i18n="guide_tools">快捷工具</strong><p data-i18n="guide_tools_hint">先松开捏合，再握拳约 0.5 秒打开。松拳后，用食指指向按钮并停留约 0.8 秒。</p></div></li>
+            </ul>
+            <p class="gesture-guide-footer" data-i18n="guide_footer">关工具后可继续画画、拖动和缩放。再次握拳或点「工具」即可关闭。</p>
+          </div>
+        </aside>
         <div class="zoom-controls" role="group" data-i18n-label="zoom_controls" aria-label="画布缩放">
           <button id="zoomOut" class="tool-button" type="button" data-i18n-label="zoom_out" aria-label="缩小">−</button>
           <button id="zoomReset" class="tool-button zoom-value" type="button" data-i18n-label="zoom_reset" aria-label="恢复 100%">100%</button>

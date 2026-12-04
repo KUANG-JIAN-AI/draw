@@ -889,6 +889,36 @@ const getLanguage = window.getLanguage;
   document.querySelector("#fillButton").addEventListener("click", () => setFill(!filling));
   document.querySelector("#smoothingLevel").addEventListener("change", resetDrawingGestureState);
   document.querySelector("#gestureMenuToggle").addEventListener("click", () => setMenuOpen(!menuOpen));
+  const gestureGuideToggle = document.querySelector("#gestureGuideToggle");
+  const gestureGuideContent = document.querySelector("#gestureGuideContent");
+  const narrowGuideViewport = window.matchMedia("(max-width: 860px)");
+  const gestureGuideStorageKey = "gesture-guide-expanded";
+  let gestureGuidePreference;
+  try {
+    const saved = localStorage.getItem(gestureGuideStorageKey);
+    if (saved === "true" || saved === "false") gestureGuidePreference = saved === "true";
+  } catch {
+    // The guide still works when browser storage is disabled.
+  }
+
+  function updateGestureGuide() {
+    const expanded = gestureGuidePreference ?? !narrowGuideViewport.matches;
+    gestureGuideToggle.setAttribute("aria-expanded", String(expanded));
+    gestureGuideContent.hidden = !expanded;
+  }
+
+  gestureGuideToggle.addEventListener("click", () => {
+    gestureGuidePreference = gestureGuideContent.hidden;
+    updateGestureGuide();
+    try {
+      localStorage.setItem(gestureGuideStorageKey, String(gestureGuidePreference));
+    } catch {
+      // Keep the choice for the current page.
+    }
+  });
+  narrowGuideViewport.addEventListener("change", updateGestureGuide);
+  updateGestureGuide();
+
   gestureMenu.querySelectorAll(".gesture-tool").forEach(b => b.addEventListener("click", () => selectMenuTool(b)));
   const toolbarDisclosures = document.querySelectorAll(".toolbar-disclosure");
   document.addEventListener("click", (event) => {
@@ -979,7 +1009,7 @@ const getLanguage = window.getLanguage;
   });
   document.querySelector(".stage").addEventListener("wheel", (event) => {
     // Preserve native scrolling inside panels and toolbars.
-    if (event.target.closest(".toolbar, .ai-panel, .gesture-toolbar, .hud, .zoom-controls, .camera-preview")) return;
+    if (event.target.closest(".toolbar, .ai-panel, .gesture-toolbar, .hud, .zoom-controls, .camera-preview, .gesture-guide")) return;
     event.preventDefault();
     const rect = gestureCanvas.getBoundingClientRect();
     const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? rect.height : 1);
