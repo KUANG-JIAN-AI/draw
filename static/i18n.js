@@ -1,6 +1,11 @@
 // Translation mappings for Chinese and Japanese
 const translations = {
   zh: {
+    ar_share: "手机 AR 查看",
+    ar_link: "手机 AR 链接",
+    ar_join_first: "请先加入绘画房间",
+    ar_copied: "已复制手机查看链接",
+    ar_manual_copy: "请手动复制手机查看链接",
     toolbar_room: "房间",
     toolbar_more: "更多",
     // Toolbar
@@ -75,6 +80,11 @@ const translations = {
     camera_preview: "カメラプレビュー",
   },
   ja: {
+    ar_share: "スマホで AR 表示",
+    ar_link: "スマホ用 AR リンク",
+    ar_join_first: "先にルームに参加してください",
+    ar_copied: "スマホ用リンクをコピーしました",
+    ar_manual_copy: "スマホ用リンクを手動でコピーしてください",
     toolbar_room: "ルーム",
     toolbar_more: "その他",
     // Toolbar

@@ -103,6 +103,27 @@ python app.py --debug
 
 验证协作逻辑：`python -m unittest discover -s tests -v`
 
+## 用手机 AR 查看电脑上的画布
+
+1. 电脑打开画板，加入一个房间，在「房间」菜单点「手机 AR 查看」。把复制的链接发到手机。
+2. 用 Pixel 7a 的 Chrome 打开链接。页面会显示房间的实时二维画布。请确认 Google Play AR 服务已安装或更新。
+3. 点「进入 AR」，缓慢移动手机扫描一面有纹理的墙。看到画布预览后点按屏幕放置。电脑继续画画时，手机上的画布会实时更新。退出再进入可重新放置。
+
+电脑与手机须连接同一个 Flask 服务。使用已有 HTTPS 部署时，直接在电脑通过该地址打开画板并复制链接。普通局域网 HTTP 可以用于手机上的二维查看；手机的 AR 模式需要受信任的安全来源。iPhone 可使用二维查看。
+
+**在同一局域网通过 HTTPS 测试**：启动 `python app.py --host 127.0.0.1 --port 5000`。在电脑上用支持 WebSocket 的 HTTPS 反向代理把端口转发到 `127.0.0.1:5000`，并允许手机连到代理。例如，使用 Caddy 时把下面的 IP 换成电脑的局域网 IP：
+
+```caddy
+https://192.168.1.10 {
+    tls internal
+    reverse_proxy 127.0.0.1:5000
+}
+```
+
+将该本地代理的根 CA 证书添加到电脑和测试手机的信任库，确认两端在浏览器访问该 HTTPS 地址时都没有证书错误。也可以使用双方已信任的证书。然后在电脑通过该地址重新进入房间并复制查看链接。使用本地开发证书测试结束后，可从设备移除该证书。
+
+**通过 USB 本地测试**：如已配置 [Android Chrome USB 调试](https://developer.chrome.com/docs/devtools/remote-debugging/local-server/)，可用 `adb reverse tcp:5000 tcp:5000` 转发端口，电脑和手机都打开 `http://localhost:5000`。Chrome 将 localhost 视为安全来源。实际部署请使用 HTTPS。参见 [Google WebXR 配置](https://developers.google.com/ar/develop/webxr/requirements)。
+
 ## 画布缩放
 
 画布右下角的 − / + 按钮可缩放，点击百分比恢复 100%，「适应窗口」完整显示画布。

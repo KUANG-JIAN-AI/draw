@@ -1,0 +1,12 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #f1f5f9; color: #172033; font: 1rem system-ui, sans-serif; }
+main { width: min(100% - 2rem, 44rem); margin: 2rem auto; }
+h1 { margin: 0 0 .5rem; font-size: 1.5rem; }
+p { overflow-wrap: anywhere; }
+#roomCanvas { display: block; width: 100%; height: auto; background: white; border: 1px solid #cbd5e1; border-radius: .5rem; }
+button { min-height: 44px; padding: .5rem 1rem; border: 0; border-radius: .5rem; background: #1d4ed8; color: white; font: inherit; }
+button:disabled { opacity: .55; }
+#enterAr { margin-top: 1rem; }
+#arOverlay { position: fixed; inset: 0; pointer-events: none; color: white; }
+#placementHint { position: absolute; top: max(1rem, env(safe-area-inset-top)); left: 1rem; right: 1rem; max-width: fit-content; margin: 0 auto; padding: .6rem .9rem; border-radius: .5rem; background: #172033; text-align: center; }
+#exitAr { position: absolute; bottom: max(1rem, env(safe-area-inset-bottom)); right: 1rem; pointer-events: auto; }

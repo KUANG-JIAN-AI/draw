@@ -10,6 +10,8 @@ export function createCanvasController({
   onViewportChange = () => {},
 }) {
   const drawCtx = drawingCanvas.getContext("2d");
+  drawCtx.lineCap = "round";
+  drawCtx.lineJoin = "round";
   const viewport = {
     x: 36,
     y: 36,

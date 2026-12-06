@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>手机 AR 查看</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='ar.css') }}">
+  </head>
+  <body>
+    <main>
+      <h1 id="viewerTitle">手机 AR 查看</h1>
+      <p id="roomStatus" role="status">正在连接绘画房间…</p>
+      <canvas id="roomCanvas" width="1920" height="1440" aria-label="实时画布"></canvas>
+      <button id="enterAr" type="button" disabled>进入 AR</button>
+      <p id="arStatus" role="status"></p>
+    </main>
+    <div id="arOverlay" hidden>
+      <p id="placementHint" role="status"></p>
+      <button id="exitAr" type="button">退出 AR</button>
+    </div>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js" integrity="sha384-mZLF4UVrpi/QTWPA7BjNPEnkIfRFn4ZEO3Qt/HFklTJBj/gBOV8G3HcKn4NfQblz" crossorigin="anonymous"></script>
+    <script type="module" src="{{ url_for('static', filename='js/ar-viewer.js') }}"></script>
+  </body>
+</html>

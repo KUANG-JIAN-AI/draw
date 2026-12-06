@@ -100,6 +100,11 @@ def index():
     return render_template("index.html", image_models=IMAGE_MODELS[image_provider()])
 
 
+@app.get("/ar")
+def ar_viewer():
+    return render_template("ar.html")
+
+
 @app.get("/api/generate-image/status")
 def generate_image_status():
     provider = image_provider()

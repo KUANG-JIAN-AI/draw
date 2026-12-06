@@ -243,6 +243,30 @@ const getLanguage = window.getLanguage;
     t,
   });
   roomController.bindEvents();
+  const shareArLink = document.querySelector("#shareArLink");
+  joinRoomButton.addEventListener("click", () => { shareArLink.hidden = true; });
+  socket.on("disconnect", () => { shareArLink.hidden = true; });
+  document.querySelector("#shareArButton").addEventListener("click", async () => {
+    const room = roomController.getCurrentRoom();
+    if (!room) {
+      shareArLink.hidden = true;
+      setStatus(t("ar_join_first"), "error");
+      return;
+    }
+    const url = new URL("/ar", location.origin);
+    url.searchParams.set("room", room);
+    url.searchParams.set("lang", getLanguage());
+    shareArLink.value = url.href;
+    shareArLink.hidden = false;
+    shareArLink.focus();
+    shareArLink.select();
+    try {
+      await navigator.clipboard.writeText(url.href);
+      setStatus(t("ar_copied"), "ready");
+    } catch {
+      setStatus(t("ar_manual_copy"), "ready");
+    }
+  });
 
   function setHoveredGestureTool(tool) {
     if (hoveredGestureTool === tool) return;

@@ -10,12 +10,21 @@ export function createRoomController({ socket, actionHistory, canvas, membersLis
   };
   function join() {
     if (!desiredRoom) return;
-    socket.emit("join_room", { room: desiredRoom, name }, (result) => {
+    const requestedRoom = desiredRoom;
+    socket.emit("join_room", { room: requestedRoom, name }, (result) => {
+      if (requestedRoom !== desiredRoom) return;
       if (result?.ok && result.room === desiredRoom) {
         currentRoom = result.room;
         setStatus(`${t("room_joined")} ${currentRoom}`, "ready");
       } else setStatus(t("room_error"), "error");
     });
+  }
+  function selectRoom(room, displayName) {
+    desiredRoom = room;
+    name = displayName;
+    currentRoom = null;
+    if (socket.connected) join();
+    else setStatus(t("room_disconnected"), "error");
   }
   function bindEvents() {
     socket.on("action_history", replaceHistory);
@@ -37,20 +46,19 @@ export function createRoomController({ socket, actionHistory, canvas, membersLis
       canvas.applyAction(action);
     });
     socket.on("room_members", ({ room, members }) => {
-      if (room === desiredRoom) membersList.textContent = `${t("hud_members")}：${members.join("，")}`;
+      if (membersList && room === desiredRoom) membersList.textContent = `${t("hud_members")}：${members.join("，")}`;
     });
     socket.on("disconnect", () => {
       currentRoom = null;
       setStatus(t("room_disconnected"), "error");
     });
     socket.on("connect", join);
-    joinRoomButton.addEventListener("click", () => {
-      desiredRoom = roomInput.value.trim() || "lobby";
-      name = nameInput.value.trim() || t("anonymous");
-      currentRoom = null;
-      if (socket.connected) join();
-      else setStatus(t("room_disconnected"), "error");
+    socket.on("connect_error", () => {
+      if (desiredRoom) setStatus(t("room_disconnected"), "error");
+    });
+    joinRoomButton?.addEventListener("click", () => {
+      selectRoom(roomInput.value.trim() || "lobby", nameInput.value.trim() || t("anonymous"));
     });
   }
-  return { bindEvents, getCurrentRoom: () => currentRoom, isJoining: () => !!desiredRoom && !currentRoom };
+  return { bindEvents, selectRoom, getCurrentRoom: () => currentRoom, isJoining: () => !!desiredRoom && !currentRoom };
 }
