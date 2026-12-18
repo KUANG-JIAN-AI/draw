@@ -65,14 +65,16 @@ async function saveGeneratedImages(drawingImage, generatedImage) {
 
 export function createAiImageController({
   elements,
+  presentation,
   hasDrawing = () => true,
   getDrawingDataUrl,
   setStatus,
   setAiStatus,
   setGenerating = () => {},
 }) {
-  let latestAiImageUrl = "";
+
   let generating = false;
+  let failedPayload = null;
   const {
     generateButton,
     panelGenerateButton,
@@ -81,14 +83,14 @@ export function createAiImageController({
     sizeSelect,
     modelSelect,
     promptInput,
-    resultImage,
-    originalImage,
+
   } = elements;
 
-  async function generate() {
+  async function generate(retry = false) {
     if (generating) return;
 
-    if (!hasDrawing()) {
+    const previous = retry === true ? failedPayload : null;
+    if (!previous && !hasDrawing()) {
       setAiStatus("ai_failed", "error");
       setStatus("ai_empty_canvas", "error");
       return;
@@ -105,19 +107,21 @@ export function createAiImageController({
     setStatus("ai_generation_started", "ready");
 
     try {
+      const payload = previous ?? {
+        image: getDrawingDataUrl(width, height),
+        prompt: buildPrompt(promptInput, styleSelect),
+        model: modelSelect?.value,
+        size: sizeValue,
+      };
+
+      failedPayload = payload;
+      const drawingImage = payload.image;
+      presentation.start(drawingImage);
       const statusResponse = await fetch("/api/generate-image/status");
       const status = await statusResponse.json();
       if (!status.configured) {
         throw new Error(`请先在服务器配置 ${status.provider.toUpperCase()}_API_KEY`);
       }
-
-      const drawingImage = getDrawingDataUrl(width, height);
-      const payload = {
-        image: drawingImage,
-        prompt: buildPrompt(promptInput, styleSelect),
-        model: modelSelect?.value,
-        size: sizeValue,
-      };
 
       const response = await fetch("/api/generate-image", {
         method: "POST",
@@ -129,25 +133,23 @@ export function createAiImageController({
         throw new Error(data?.details || data?.error || response.statusText);
       }
 
-      latestAiImageUrl = getResultImage(data);
+      const latestAiImageUrl = getResultImage(data);
       if (!latestAiImageUrl) {
         throw new Error("No image found in the API response");
       }
 
-      originalImage.src = drawingImage;
-      originalImage.classList.add("has-result");
-      resultImage.src = latestAiImageUrl;
-      resultImage.classList.add("has-result");
-      if (downloadButton) downloadButton.disabled = false;
+      failedPayload = null;
+      presentation.complete(latestAiImageUrl);
       setAiStatus("ai_done", "ready");
       try {
-        const saved = await saveGeneratedImages(drawingImage, latestAiImageUrl);
+        await saveGeneratedImages(drawingImage, latestAiImageUrl);
         setStatus("ai_saved", "ready");
       } catch (saveError) {
         console.error(saveError);
         setStatus("ai_save_failed", "error");
       }
     } catch (error) {
+      presentation.fail();
       const errorMessage = formatGenerationError(error);
       console.error(error);
       setAiStatus("ai_failed", "error");
@@ -161,6 +163,7 @@ export function createAiImageController({
   }
 
   function download() {
+    const latestAiImageUrl = presentation.current().result;
     if (!latestAiImageUrl) return;
     const link = document.createElement("a");
     link.download = `ai-image-${new Date().toISOString().slice(0, 10)}.png`;
@@ -170,7 +173,7 @@ export function createAiImageController({
 
   function bindEvents() {
     generateButton?.addEventListener("click", generate);
-    panelGenerateButton?.addEventListener("click", generate);
+    panelGenerateButton?.addEventListener("click", () => generate(true));
     downloadButton?.addEventListener("click", download);
   }
 

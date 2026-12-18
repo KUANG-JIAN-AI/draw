@@ -1,3 +1,5 @@
+import { setupStudio } from "./js/studio.js";
+import { createPresentation } from "./js/presentation.js";
 import { createFistLatch, createHandGestureTracker } from "./js/gesture-menu.js";
 import { DRAWING_EDGE_MARGIN, HOLD_TO_SELECT_MS } from "./js/constants.js";
 import { createHandSelection } from "./js/hand-selection.js";
@@ -53,9 +55,6 @@ const getLanguage = window.getLanguage;
   const aiSizeSelect = createOptions([["1024x768", "1024x768"], ["1024x1024", "1024x1024"], ["768x1024", "768x1024"]]);
   const aiModelSelect = document.querySelector("#aiModelSelect");
   const aiPromptInput = null;
-  const aiResultImage = document.querySelector("#aiResultImage");
-  const aiResultWrap = document.querySelector(".ai-result-wrap");
-  const aiResultLoading = document.querySelector("#aiResultLoading");
   const aiStatus = document.querySelector("#aiStatus");
   const gestureAiStyleButton = document.querySelector("#gestureAiStyleButton");
   const gestureAiSizeButton = document.querySelector("#gestureAiSizeButton");
@@ -530,6 +529,22 @@ const getLanguage = window.getLanguage;
     const detectedHands = results.multiHandLandmarks || [];
     const rect = gestureCanvas.getBoundingClientRect();
     const now = performance.now();
+    if (presentation.active()) {
+      if (detectedHands.length !== 1) {
+        handGestureTracker.reset();
+        presentation.release();
+        return;
+      }
+      const hand = detectedHands[0];
+      const pose = handGestureTracker.update(hand, now);
+      if (pose.pinchUncertain) return;
+      const tip = hand[8];
+      presentation.hand({
+        x: Math.max(0.01, Math.min(0.99, (0.9 - tip.x) / 0.8)),
+        y: Math.max(0.01, Math.min(0.99, (tip.y - 0.1) / 0.8)),
+      }, pose.pinching);
+      return;
+    }
     const { primary: landmarks, zooming, span, midpoint } = handSelection.update(
       detectedHands, rect, now, !menuOpen && !requirePinchRelease,
     );
@@ -659,14 +674,6 @@ const getLanguage = window.getLanguage;
 
     lastPanPoint = null;
 
-    if (aiGenerating) {
-      stroke = null;
-      lastPoint = null;
-      pinchWasDown = isPinching;
-      setTrackingStatus("ai_generating", "ready");
-      return;
-    }
-
     const outsidePaper = canDraw && !isInsideWorld(worldPoint);
     if (canDraw && !roomController.isJoining() && !outsidePaper) {
       if (filling) {
@@ -749,6 +756,7 @@ const getLanguage = window.getLanguage;
   }
 
   function resetCameraGestureState() {
+    presentation.release();
     twoHandZoom = null;
     resetDrawingGestureState();
     handSelection.reset();
@@ -859,7 +867,15 @@ const getLanguage = window.getLanguage;
     }
   }
 
+  const presentation = createPresentation({
+    t, setAiStatus,
+    resetDrawing() {
+      finishStroke();
+      resetCameraGestureState();
+    },
+  });
   const aiImageController = createAiImageController({
+    presentation,
     elements: {
       generateButton,
       panelGenerateButton: aiGenerateButton,
@@ -868,8 +884,6 @@ const getLanguage = window.getLanguage;
       sizeSelect: aiSizeSelect,
       modelSelect: aiModelSelect,
       promptInput: aiPromptInput,
-      resultImage: aiResultImage,
-      originalImage: document.querySelector("#aiOriginalImage"),
     },
     hasDrawing: () => {
       const clearedAt = actionHistory.findLastIndex(action => action.type === "clear");
@@ -880,16 +894,6 @@ const getLanguage = window.getLanguage;
     setAiStatus,
     setGenerating: (isGenerating) => {
       aiGenerating = isGenerating;
-      if (isGenerating) {
-        document.querySelector(".ai-panel").hidden = false;
-        document.querySelector("#aiToggle").setAttribute("aria-expanded", "true");
-      }
-      aiResultWrap?.classList.toggle("is-loading", isGenerating);
-      aiResultLoading?.setAttribute("aria-hidden", String(!isGenerating));
-      if (isGenerating) {
-        lastPoint = null;
-        pinchWasDown = false;
-      }
       updateGestureAiControls();
     },
   });
@@ -922,10 +926,9 @@ const getLanguage = window.getLanguage;
   document.querySelector("#precisionButton").addEventListener("click", togglePrecision);
   document.querySelector("#fillButton").addEventListener("click", () => setFill(!filling));
   document.querySelector("#smoothingLevel").addEventListener("change", resetDrawingGestureState);
-  document.querySelector("#gestureMenuToggle").addEventListener("click", () => setMenuOpen(!menuOpen));
+  document.querySelector("#gestureMenuToggle").addEventListener("click", () => { if (!presentation.active()) setMenuOpen(!menuOpen); });
   const gestureGuideToggle = document.querySelector("#gestureGuideToggle");
   const gestureGuideContent = document.querySelector("#gestureGuideContent");
-  const narrowGuideViewport = window.matchMedia("(max-width: 860px)");
   const gestureGuideStorageKey = "gesture-guide-expanded";
   let gestureGuidePreference;
   try {
@@ -936,7 +939,7 @@ const getLanguage = window.getLanguage;
   }
 
   function updateGestureGuide() {
-    const expanded = gestureGuidePreference ?? !narrowGuideViewport.matches;
+    const expanded = gestureGuidePreference ?? false;
     gestureGuideToggle.setAttribute("aria-expanded", String(expanded));
     gestureGuideContent.hidden = !expanded;
   }
@@ -950,7 +953,6 @@ const getLanguage = window.getLanguage;
       // Keep the choice for the current page.
     }
   });
-  narrowGuideViewport.addEventListener("change", updateGestureGuide);
   updateGestureGuide();
 
   gestureMenu.querySelectorAll(".gesture-tool").forEach(b => b.addEventListener("click", () => selectMenuTool(b)));
@@ -978,6 +980,7 @@ const getLanguage = window.getLanguage;
       disclosure.querySelector("summary").focus();
     });
   }
+  setupStudio(cameraButton);
   cameraButton.addEventListener("click", startCamera);
   cameraSelect?.addEventListener("change", () => switchCamera(cameraSelect.value));
   navigator.mediaDevices?.addEventListener?.("devicechange", () => refreshCameraList());
@@ -1018,9 +1021,7 @@ const getLanguage = window.getLanguage;
   window.addEventListener("resize", () => { canvas.resize(gestureOverlay.context); fitGestureMenu(); });
   window.addEventListener("language-changed", () => { updateGestureAiControls(); fitGestureMenu(); });
   document.querySelector("#aiToggle").addEventListener("click", () => {
-    const panel = document.querySelector(".ai-panel");
-    panel.hidden = !panel.hidden;
-    document.querySelector("#aiToggle").setAttribute("aria-expanded", String(!panel.hidden));
+    presentation.open(!presentation.active());
   });
   window.addEventListener("language-changed", () => {
     cameraButton.textContent = t(camera ? "camera_stop" : "camera_button");
@@ -1031,6 +1032,7 @@ const getLanguage = window.getLanguage;
   canvas.fitToView();
 
   function changeZoom(scale, anchor) {
+    if (presentation.active()) return;
     resetDrawingGestureState();
     canvas.zoomTo(scale, anchor);
   }
@@ -1038,10 +1040,12 @@ const getLanguage = window.getLanguage;
   document.querySelector("#zoomOut").addEventListener("click", () => changeZoom(viewport.scale / 1.2));
   document.querySelector("#zoomReset").addEventListener("click", () => changeZoom(1));
   document.querySelector("#zoomFit").addEventListener("click", () => {
+    if (presentation.active()) return;
     resetDrawingGestureState();
     canvas.fitToView();
   });
   document.querySelector(".stage").addEventListener("wheel", (event) => {
+    if (presentation.active()) return;
     // Preserve native scrolling inside panels and toolbars.
     if (event.target.closest(".toolbar, .ai-panel, .gesture-toolbar, .hud, .zoom-controls, .camera-preview, .gesture-guide")) return;
     event.preventDefault();

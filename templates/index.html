@@ -4,14 +4,17 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title data-i18n="title">エアジェスチャー画板</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}?v=1.2.0">
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}?v=1.3.0">
   </head>
   <body>
     <main class="app">
       <header class="toolbar" aria-label="绘画工具">
         <div class="brand">
-          <span class="brand-mark" aria-hidden="true"></span>
-          <span data-i18n="title">隔空手势画板</span>
+          <svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true">
+            <defs><linearGradient id="ink" x2="1" y2="1"><stop stop-color="#61f5ff"/><stop offset=".52" stop-color="#9884ff"/><stop offset="1" stop-color="#ff77c4"/></linearGradient></defs>
+            <path d="M5 31C13 14 26 -2 26 12S6 33 6 27 31 16 35 29" fill="none" stroke="url(#ink)" stroke-width="5.5" stroke-linecap="round"/>
+          </svg>
+          <span>AirDraw</span>
         </div>
 
         <div class="toolbar-strip">
@@ -80,6 +83,27 @@
 
       <section class="stage" aria-label="手势画布">
         <canvas id="drawingCanvas"></canvas>
+        <div id="intro" class="studio-intro">
+          <svg viewBox="0 0 1440 800" preserveAspectRatio="none" aria-hidden="true" class="ribbons">
+            <defs>
+              <linearGradient id="spectrum" gradientUnits="userSpaceOnUse" x1="0" x2="1440">
+                <stop stop-color="#46eefb"/><stop offset=".2" stop-color="#578eff"/>
+                <stop offset=".43" stop-color="#a277ff"/><stop offset=".62" stop-color="#7858ff"/>
+                <stop offset=".83" stop-color="#ff77d4"/><stop offset="1" stop-color="#ffad89"/>
+              </linearGradient>
+            </defs>
+            <g id="silk" fill="none" stroke="url(#spectrum)"></g>
+          </svg>
+          <div class="intro-copy">
+            <div class="intro-symbol" aria-hidden="true">✦</div>
+            <h1 data-i18n="title">隔空手势画板</h1>
+            <p data-i18n="intro_hint">捏合落笔，张掌移动。让 AI 为你的草图上色。</p>
+            <div class="intro-actions">
+              <button id="startStudio" type="button" data-i18n="camera_button">开启摄像头</button>
+              <button id="skipIntro" type="button" data-i18n="enter_canvas">进入画布</button>
+            </div>
+          </div>
+        </div>
         <div class="gesture-boundary" aria-hidden="true"></div>
         <canvas id="gestureCanvas"></canvas>
         <aside class="gesture-guide" aria-labelledby="gestureGuideToggle">
@@ -168,9 +192,23 @@
         <aside id="aiPanel" hidden class="ai-panel" aria-label="AI 图生图">
           <div class="ai-panel-header">
             <strong data-i18n="ai_panel_title">AI 图生图</strong>
-            <span id="aiStatus" class="ai-status" data-i18n="ai_idle">准备就绪</span>
+            <span id="aiStatus" class="ai-status" role="status">准备就绪</span>
           </div>
 
+          <div class="show-tools">
+            <input id="sampleFiles" type="file" multiple accept="image/png,image/jpeg,image/webp" hidden>
+            <button id="importSamples" data-i18n="import_samples">导入示例</button>
+            <button id="prevSample" disabled data-i18n="prev_sample">上一组</button>
+            <button id="nextSample" disabled data-i18n="next_sample">下一组</button>
+            <button id="showLive" disabled data-i18n="live_work">实时作品</button>
+            <button id="closeShow" data-i18n="back_draw">返回绘画</button>
+          </div>
+          <div id="sampleMessage" data-i18n="bad_pair" role="status" hidden></div>
+          <div class="show-caption">
+            <strong id="workSource"></strong>
+            <span id="showNotice" role="status"></span>
+            <span id="elapsed"></span>
+          </div>
           <div class="ai-result-wrap">
             <div class="image-comparison">
               <figure class="comparison-item">
@@ -188,17 +226,26 @@
                 </div>
               </figure>
             </div>
+            <input id="splitPosition" type="range" min="0" max="100" value="50" data-i18n-label="split_view" hidden>
             <div id="aiResultLoading" class="ai-result-loading" aria-live="polite" aria-hidden="true">
               <span class="ai-loader" aria-hidden="true"></span>
               <span data-i18n="ai_result_loading">正在生成图片</span>
             </div>
           </div>
+          <div class="show-tools">
+            <button id="pairView" aria-pressed="true" data-i18n="pair_view">并排</button>
+            <button id="splitView" aria-pressed="false" data-i18n="split_view" disabled>滑动对比</button>
+            <button id="expandView" data-i18n="expand_view">全屏</button>
+            <button id="aiDownloadButton" disabled data-i18n="save_work">下载</button>
+            <button id="aiGenerateButton" hidden data-i18n="retry_work">重试</button>
+          </div>
+          <span id="showPointer" hidden></span>
         </aside>
       </section>
     </main>
 
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" integrity="sha384-oHwoZ9HyKv5ark5VOH+XWdbNfmhYtptAOBuV8plz6mAfXvTA6d8fULuYllWouEK2" crossorigin="anonymous"></script>
-    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js" integrity="sha384-mZLF4UVrpi/QTWPA7BjNPEnkIfRFn4ZEO3Qt/HFklTJBj/gBOV8G3HcKn4NfQblz" crossorigin="anonymous"></script>
+    <script src="{{ url_for('static', filename='hands.js') }}"></script>
+    <script src="{{ url_for('static', filename='socket.io.min.js') }}"></script>
     <script src="{{ url_for('static', filename='i18n.js') }}"></script>
     <script type="module" src="{{ url_for('static', filename='app.js') }}"></script>
   </body>
