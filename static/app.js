@@ -1,3 +1,9 @@
+import { createLessons } from "./js/lessons.js";
+import { createLibrary } from "./js/works.js";
+import { createAdaptiveFilter, createPoseGate, createDraft, changeHistory } from "./js/drawing-tools.js";
+import { createWorkArea } from "./js/work-area.js";
+import { createExperiment } from "./js/experiment.js";
+import { createRangeMeter } from "./js/range-meter.js";
 import { setupStudio } from "./js/studio.js";
 import { createPresentation } from "./js/presentation.js";
 import { createFistLatch, createHandGestureTracker } from "./js/gesture-menu.js";
@@ -36,7 +42,7 @@ const getLanguage = window.getLanguage;
   const generateButton = document.querySelector("#generateButton");
   const aiGenerateButton = document.querySelector("#aiGenerateButton");
   const aiDownloadButton = document.querySelector("#aiDownloadButton");
-  // Off-screen option state powers the toolbar's cycle buttons.
+  // The AI studio and gesture menu share one set of options.
   function createOptions(options) {
     const select = document.createElement("select");
     for (const [value, labelKey] of options) {
@@ -54,7 +60,7 @@ const getLanguage = window.getLanguage;
   ]);
   const aiSizeSelect = createOptions([["1024x768", "1024x768"], ["1024x1024", "1024x1024"], ["768x1024", "768x1024"]]);
   const aiModelSelect = document.querySelector("#aiModelSelect");
-  const aiPromptInput = null;
+  const aiPromptInput = document.querySelector("#idea");
   const aiStatus = document.querySelector("#aiStatus");
   const gestureAiStyleButton = document.querySelector("#gestureAiStyleButton");
   const gestureAiSizeButton = document.querySelector("#gestureAiSizeButton");
@@ -96,6 +102,8 @@ const getLanguage = window.getLanguage;
   const handGestureTracker = createHandGestureTracker();
   const handSelection = createHandSelection();
   const gestureMenu = document.querySelector("#gestureMenu");
+  const menuToggle = document.querySelector("#gestureMenuToggle");
+  let toggleNeedsExit = false;
   const fistProgress = document.querySelector("#fistProgress");
 
   function fitGestureMenu() {
@@ -109,7 +117,7 @@ const getLanguage = window.getLanguage;
     menuOpen = open;
     document.querySelector(".stage").classList.toggle("gesture-menu-open", open);
     gestureMenu.hidden = !open;
-    document.querySelector("#gestureMenuToggle").setAttribute("aria-expanded", String(open));
+    menuToggle.setAttribute("aria-expanded", String(open));
     pendingMenuAction = null;
     document.querySelector("#menuConfirmation").hidden = true;
     gestureMenu.classList.remove("confirming");
@@ -122,7 +130,14 @@ const getLanguage = window.getLanguage;
 
   function selectMenuTool(tool) {
     if (!tool || tool.disabled) return;
+    if (tool === menuToggle) {
+      toggleNeedsExit = true;
+      setMenuOpen(!menuOpen);
+      return;
+    }
     const action = tool.dataset.gestureAction;
+    if (action === "library") { enterMode("show", true); return; }
+    if (action === "new-canvas") { quickNewCanvas(); return; }
     if (action === "close") { setMenuOpen(false); return; }
     if (action === "cancel") {
       pendingMenuAction = null;
@@ -159,7 +174,18 @@ const getLanguage = window.getLanguage;
     transports: ["websocket"],
     upgrade: false,
   });
-  const actionHistory = [];
+  const adaptive = createAdaptiveFilter();
+  const poseGate = createPoseGate();
+  const smoothing = document.querySelector("#smoothingLevel");
+  const actionHistory = [], redoStack = [];
+  let restoring = true, creatingCanvas = false;
+  const draftStatus = document.querySelector("#draftStatus");
+  const draft = createDraft(actionHistory, redoStack, key => {
+    if (roomController?.getCurrentRoom() || roomController?.isJoining()) return;
+    draftStatus.hidden = false;
+    draftStatus.dataset.i18n = key;
+    draftStatus.textContent = t(key);
+  });
   let roomController = null;
   const canvas = createCanvasController({
     drawingCanvas,
@@ -181,11 +207,13 @@ const getLanguage = window.getLanguage;
   // --- Canvas actions ---
 
   function clearDrawing() {
-    if (roomController.isJoining()) return;
+    if (restoring || roomController.isJoining()) return;
+    requirePinchRelease = true;
     const room = roomController.getCurrentRoom();
     if (room) socket.emit("clear_canvas", { room });
     else {
-      actionHistory.push({ type: "clear" });
+      actionHistory.push({ type: "clear", at: Date.now() });
+      draft.changed();
       canvas.redrawHistory();
     }
     resetDrawingGestureState();
@@ -198,21 +226,16 @@ const getLanguage = window.getLanguage;
     link.click();
   }
 
-  function undoDrawing() {
-    if (roomController.isJoining()) return;
+  function editHistory(forward) {
+    if (restoring || roomController.isJoining()) return;
     const room = roomController.getCurrentRoom();
-    if (room) socket.emit("undo", { room });
-    else {
-      const last = actionHistory.at(-1);
-      if (last?.type === "clear") actionHistory.pop();
-      else if (last) {
-        for (let i = actionHistory.length - 1; i >= 0; i--) {
-          if (actionHistory[i].strokeId === last.strokeId) actionHistory.splice(i, 1);
-        }
-      }
+    if (room) socket.emit(forward ? "redo" : "undo", { room });
+    else if (changeHistory(actionHistory, redoStack, forward)) {
       canvas.redrawHistory();
+      draft.changed(false);
     }
     resetDrawingGestureState();
+    requirePinchRelease = true;
   }
 
   // --- UI helpers ---
@@ -241,7 +264,25 @@ const getLanguage = window.getLanguage;
     setStatus,
     t,
   });
+  joinRoomButton.addEventListener("click", () => {
+    draft.flush();
+    draftStatus.hidden = true;
+    resetDrawingGestureState();
+  });
   roomController.bindEvents();
+  draft.ready.then(data => {
+    if (!data || roomController.getCurrentRoom() || roomController.isJoining()) return;
+    for (const action of data.history) actionHistory.push(action);
+    for (const group of data.redo) redoStack.push(group);
+    canvas.redrawHistory();
+    draftStatus.hidden = false;
+    draftStatus.dataset.i18n = "draft_restored";
+    draftStatus.textContent = t("draft_restored");
+  }).catch(() => {
+    draftStatus.hidden = false;
+    draftStatus.dataset.i18n = "draft_error";
+    draftStatus.textContent = t("draft_error");
+  }).finally(() => { restoring = false; });
   const shareArLink = document.querySelector("#shareArLink");
   joinRoomButton.addEventListener("click", () => { shareArLink.hidden = true; });
   socket.on("disconnect", () => { shareArLink.hidden = true; });
@@ -291,6 +332,7 @@ const getLanguage = window.getLanguage;
   }
 
   function finishStroke() {
+    draft.setDrawing(false);
     const completed = stroke;
     stroke = null;
     if (!completed?.eligible || !completed.firstAction || completed.room !== roomController.getCurrentRoom() ||
@@ -315,11 +357,17 @@ const getLanguage = window.getLanguage;
     if (room) {
       socket.emit("finish_shape", action);
     } else {
+      action.at = Date.now();
+      action.trace = completed.trace;
       canvas.replaceStroke(action);
+      draft.changed();
     }
   }
 
   function resetDrawingGestureState() {
+    draft.setDrawing(false);
+    poseGate.reset();
+    adaptive.reset();
     stroke = null;
     pinchWasDown = false;
     lastPoint = null;
@@ -350,8 +398,12 @@ const getLanguage = window.getLanguage;
     const screenX = rect.left + point.x;
     const screenY = rect.top + point.y;
     const element = document.elementFromPoint(screenX, screenY);
+    if (element?.closest("button") === menuToggle) {
+      return !toggleNeedsExit && !menuToggle.disabled ? menuToggle : null;
+    }
+    if (!menuOpen) return null;
     const tool = element?.closest?.(".gesture-tool");
-    return menuOpen && tool && gestureMenu.contains(tool) && !tool.disabled ? tool : null;
+    return tool && gestureMenu.contains(tool) && !tool.disabled ? tool : null;
   }
 
   function hasStableDrawingLandmarks(landmarks) {
@@ -409,10 +461,11 @@ const getLanguage = window.getLanguage;
   }
 
   function fillAt(point) {
-    const action = { type: "fill", from: normalizePoint(point), color, strokeId: crypto.randomUUID(), room: roomController.getCurrentRoom() };
+    const action = { type: "fill", at: Date.now(), from: normalizePoint(point), color, strokeId: crypto.randomUUID(), room: roomController.getCurrentRoom() };
     actionHistory.push(action);
     canvas.applyAction(action);
     if (action.room) socket.emit("fill", action);
+    else draft.changed();
   }
 
   function updateBrushSize(nextSize) {
@@ -482,8 +535,9 @@ const getLanguage = window.getLanguage;
       toggleEraser();
       setStatus(erasing ? "eraser_mode" : "brush_mode", "ready");
     }
+    if (action === "redo") editHistory(true);
     if (action === "undo") {
-      undoDrawing();
+      editHistory(false);
       resetDrawingGestureState();
       setStatus("undo_done", "ready");
     }
@@ -524,12 +578,48 @@ const getLanguage = window.getLanguage;
 
   // --- Hand tracking ---
 
+  const workArea = createWorkArea(video, resetCameraGestureState, t);
+  document.querySelector("#areaButton").onclick = event => {
+    event.currentTarget.closest("details").open = false;
+    if (!camera || !video.videoWidth) { setStatus("area_camera", "error"); return; }
+    workArea.start();
+  };
+  const lab = createExperiment({ video, cameraButton, t, resetCameraGestureState });
+  const meter = createRangeMeter(document.querySelector("#rangeMeter"), t, lab);
+  let frame, previousResult;
   function handleHandsResult(results) {
     const setTrackingStatus = (text, state) => setStatus(text, state, true);
     const detectedHands = results.multiHandLandmarks || [];
     const rect = gestureCanvas.getBoundingClientRect();
     const now = performance.now();
+    if (now - previousResult > 250) {
+      if (pinchWasDown) requirePinchRelease = true;
+      resetGestureSelection();
+      fistLatch.reset();
+      handGestureTracker.reset();
+      handSelection.reset();
+    }
+    previousResult = now;
+    if (creatingCanvas || document.querySelector(".studioModal[open]")) {
+      meter.update(detectedHands, frame, now);
+      if (lesson.open) lessons.update(detectedHands, now);
+      if (collection.open) {
+        const tip = detectedHands.length === 1 ? workArea.map(detectedHands[0])[8] : null;
+        library.hand(detectedHands, tip, now);
+      }
+      return;
+    }
+    if (workArea.active()) {
+      meter.update(detectedHands, frame, now);
+      workArea.update(detectedHands, now);
+      return;
+    }
+    if (lab.active()) {
+      meter.update(detectedHands, frame, now);
+      return;
+    }
     if (presentation.active()) {
+      meter.update(detectedHands, frame, now);
       if (detectedHands.length !== 1) {
         handGestureTracker.reset();
         presentation.release();
@@ -549,6 +639,7 @@ const getLanguage = window.getLanguage;
       detectedHands, rect, now, !menuOpen && !requirePinchRelease,
     );
 
+    meter.update(detectedHands, frame, now, landmarks);
     if (zooming) {
       if (!span) return; // Hold the last view during a brief drop in tracking.
       if (!twoHandZoom) {
@@ -571,11 +662,23 @@ const getLanguage = window.getLanguage;
       setTrackingStatus("zoom_two_hands_active", "ready");
       return;
     }
-    if (twoHandZoom) resetDrawingGestureState();
+    if (twoHandZoom || detectedHands.length > 1) {
+      finishStroke();
+      resetDrawingGestureState();
+      handGestureTracker.reset();
+      fistLatch.reset();
+      setHoveredGestureTool(null);
+      fistProgress.hidden = true;
+      if (twoHandZoom) requirePinchRelease = true;
+      twoHandZoom = null;
+      gestureOverlay.draw(null, null, null);
+      return;
+    }
     twoHandZoom = null;
 
     if (!landmarks) {
-      fistLatch.reset();
+      if (pinchWasDown) requirePinchRelease = true;
+      fistLatch.update({ missing: true, now });
       handGestureTracker.reset();
       fistProgress.hidden = true;
       resetDrawingGestureState();
@@ -585,39 +688,54 @@ const getLanguage = window.getLanguage;
       return;
     }
 
-    const indexTip = landmarks[8];
+    const mappedHand = workArea.map(landmarks);
+    const indexTip = mappedHand[8];
     const indexPoint = landmarkToPoint(indexTip, rect);
+    // Tracking loss or a pose change alone must not re-arm the toggle.
+    if (toggleNeedsExit) {
+      const bounds = menuToggle.getBoundingClientRect();
+      const x = rect.left + indexPoint.x, y = rect.top + indexPoint.y;
+      const margin = 6;
+      if (x < bounds.left - margin || x > bounds.right + margin ||
+          y < bounds.top - margin || y > bounds.bottom + margin) {
+        toggleNeedsExit = false;
+      }
+    }
     let worldPoint = screenToWorld(indexPoint, viewport);
     const { fist, closing, pinching: isPinching, openPalm, pinchUncertain } =
       handGestureTracker.update(landmarks, now);
     if (!isPinching) finishStroke();
+    else if (!menuOpen && !requirePinchRelease && !filling) draft.setDrawing(true);
     const fistState = fistLatch.update({ fist, closing, pinching: isPinching, now });
     if (fistState.triggered) setMenuOpen(!menuOpen);
-    fistProgress.hidden = fistState.progress === 0 || fistState.triggered;
-    fistProgress.textContent = `${t(menuOpen ? "menu_closing" : "menu_opening")} ${Math.round(fistState.progress * 100)}%`;
+    fistProgress.hidden = !fist || fistState.triggered;
+    fistProgress.textContent = fistState.locked ? t("menu_release_lock")
+      : `${t(menuOpen ? "menu_closing" : "menu_opening")} ${Math.floor(fistState.progress * 100)}%`;
     if (menuOpen) {
       resetDrawingGestureState();
       const menuTool = !fist && !closing && !isPinching ? findGestureToolAt(indexPoint) : null;
       setHoveredGestureTool(menuTool);
-      gestureOverlay.draw(landmarks, indexPoint, { tool: menuTool, isFist: fist });
+      gestureOverlay.draw(mappedHand, indexPoint, { tool: menuTool, isFist: fist && !fistState.locked });
       if (menuTool) updateHoldProgress();
       return;
     }
     if (fist || closing || requirePinchRelease) {
-      resetDrawingGestureState();
+      resetGestureSelection();
       if (!fist && !closing && !isPinching) requirePinchRelease = false;
-      gestureOverlay.draw(landmarks, indexPoint, { isFist: fist });
-      if (fist && !fistState.triggered) setTrackingStatus(fistState.progress > 0 ? "menu_fist_hold" : "menu_fist_release", "ready");
+      gestureOverlay.draw(mappedHand, indexPoint, { isFist: fist && !fistState.locked });
+      if (fist && !fistState.triggered) setTrackingStatus(fistState.locked ? "menu_release_lock" : "menu_fist_hold", "ready");
       return;
     }
     // Keep the last good sample while a curled-hand release is being confirmed.
-    if (pinchUncertain) return;
+    if (pinchUncertain) { setHoveredGestureTool(null); return; }
 
     const wantsToDraw = isPinching && !openPalm;
     const nearCameraEdge = wantsToDraw && !hasStableDrawingLandmarks(landmarks);
-    const canDraw = wantsToDraw && !nearCameraEdge;
-    const isPanning = openPalm;
-    const tool = isPinching && !openPalm ? null : findGestureToolAt(indexPoint);
+    const pose = wantsToDraw && !nearCameraEdge ? (filling ? "fill" : "draw") : openPalm ? "pan" : null;
+    const confirmed = poseGate.accept(pose, now);
+    const canDraw = confirmed && wantsToDraw && !restoring;
+    const isPanning = confirmed && openPalm;
+    const tool = isPinching || (isPanning && lastPanPoint) ? null : findGestureToolAt(indexPoint);
 
     // Only filter an active stroke. Hovering and menus keep absolute positioning.
     if (canDraw && !tool && !filling) {
@@ -629,7 +747,11 @@ const getLanguage = window.getLanguage;
         const gain = precision ? 0.5 : 1;
         precisionPoint.x += (raw.x - rawStrokePoint.x) * gain;
         precisionPoint.y += (raw.y - rawStrokePoint.y) * gain;
-        const setting = Number(document.querySelector("#smoothingLevel").value);
+      }
+      if (smoothing.value === "auto") {
+        filteredPoint = adaptive.update({ ...precisionPoint }, now, viewport.scale);
+      } else {
+        const setting = Number(smoothing.value);
         const alpha = setting === 0 ? 1 : 1 - Math.pow(1 - setting, Math.min(50, now - lastSampleTime) / 33.33);
         filteredPoint.x += (precisionPoint.x - filteredPoint.x) * alpha;
         filteredPoint.y += (precisionPoint.y - filteredPoint.y) * alpha;
@@ -638,11 +760,12 @@ const getLanguage = window.getLanguage;
       lastSampleTime = now;
       worldPoint = { ...filteredPoint };
     } else {
+      adaptive.reset();
       filteredPoint = rawStrokePoint = precisionPoint = null;
     }
     const pointerPoint = canDraw && !filling ? { x: worldPoint.x * viewport.scale + viewport.x, y: worldPoint.y * viewport.scale + viewport.y } : indexPoint;
     setHoveredGestureTool(tool);
-    gestureOverlay.draw(landmarks, pointerPoint, {
+    gestureOverlay.draw(mappedHand, pointerPoint, {
       isPinching: wantsToDraw,
       nearCameraEdge,
       isPanning,
@@ -677,7 +800,10 @@ const getLanguage = window.getLanguage;
     const outsidePaper = canDraw && !isInsideWorld(worldPoint);
     if (canDraw && !roomController.isJoining() && !outsidePaper) {
       if (filling) {
-        if (!pinchWasDown) fillAt(worldPoint);
+        if (!pinchWasDown) {
+          fillAt(worldPoint);
+          requirePinchRelease = true;
+        }
         pinchWasDown = true;
         lastPoint = null;
         return;
@@ -688,12 +814,14 @@ const getLanguage = window.getLanguage;
           id: crypto.randomUUID(),
           room,
           points: [worldPoint],
+          trace: [],
           firstAction: null,
           eligible: !erasing,
         };
       } else if (lastPoint && distance(lastPoint, worldPoint) < 80 / viewport.scale) {
         const action = {
           type: "draw_line",
+          at: Date.now(),
           strokeId: stroke.id,
           from: normalizePoint(lastPoint),
           to: normalizePoint(worldPoint),
@@ -706,10 +834,14 @@ const getLanguage = window.getLanguage;
         if (erasing || color !== stroke.firstAction.color || size !== stroke.firstAction.size) {
           stroke.eligible = false;
         }
-        if (stroke.eligible) stroke.points.push(worldPoint);
+        if (stroke.eligible) {
+          stroke.points.push(worldPoint);
+          if (!room) stroke.trace.push(action);
+        }
         canvas.drawLine(lastPoint, worldPoint, action);
         actionHistory.push(action);
         if (action.room) socket.emit("draw_line", action);
+        else draft.changed();
       } else {
         stroke.eligible = false;
       }
@@ -735,7 +867,10 @@ const getLanguage = window.getLanguage;
   const cameraSelect = document.querySelector("#cameraSelect");
   const cameraSource = createCameraSource({
     video,
-    onFrame: (image) => hands?.send({ image }),
+    onFrame: (image) => {
+      frame = { width: image.videoWidth || image.width, height: image.videoHeight || image.height, start: performance.now() };
+      return hands?.send({ image });
+    },
   });
 
   async function listVideoDevices() {
@@ -778,16 +913,20 @@ const getLanguage = window.getLanguage;
       saveCameraId("");
       await cameraSource.start("");
     }
+    workArea.load(cameraSource.activeDeviceId());
   }
 
   async function stopCamera() {
     cameraSource.stop();
     await hands?.close();
+    meter.reset();
     camera = null;
     hands = null;
     resetCameraGestureState();
     document.body.classList.remove("camera-active");
     cameraButton.textContent = t("camera_button");
+    lab.cameraState(false);
+    lessons.cameraState(false);
     setStatus(t("camera_stopped"));
   }
 
@@ -833,6 +972,7 @@ const getLanguage = window.getLanguage;
       camera = cameraSource;
       cameraButton.textContent = t("camera_stop");
       document.body.classList.add("camera-active");
+      lab.cameraState(false);
       setStatus("camera_ready", "ready");
     } catch (error) {
       cameraSource.stop();
@@ -841,9 +981,11 @@ const getLanguage = window.getLanguage;
       hands = null;
       console.error(error);
       cameraButton.textContent = t("camera_button");
+      lab.cameraState(true);
       setStatus("camera_error", "error");
     } finally {
       cameraButton.disabled = false;
+      lessons.cameraState(!camera);
       if (cameraSelect) cameraSelect.disabled = false;
       await refreshCameraList();
     }
@@ -853,6 +995,7 @@ const getLanguage = window.getLanguage;
     saveCameraId(deviceId);
     if (!camera) return;
     cameraSelect.disabled = true;
+    meter.reset();
     resetCameraGestureState();
     try {
       await openCamera(deviceId);
@@ -860,6 +1003,7 @@ const getLanguage = window.getLanguage;
     } catch (error) {
       console.error(error);
       await stopCamera();
+      lab.cameraState(true);
       setStatus("camera_error", "error");
     } finally {
       cameraSelect.disabled = false;
@@ -874,6 +1018,10 @@ const getLanguage = window.getLanguage;
       resetCameraGestureState();
     },
   });
+  function hasDrawing() {
+    const clearedAt = actionHistory.findLastIndex(action => action.type === "clear");
+    return actionHistory.slice(clearedAt + 1).some(action => ["draw_line", "fill", "shape"].includes(action.type));
+  }
   const aiImageController = createAiImageController({
     presentation,
     elements: {
@@ -885,19 +1033,146 @@ const getLanguage = window.getLanguage;
       modelSelect: aiModelSelect,
       promptInput: aiPromptInput,
     },
-    hasDrawing: () => {
-      const clearedAt = actionHistory.findLastIndex(action => action.type === "clear");
-      return actionHistory.slice(clearedAt + 1).some(action => ["draw_line", "fill"].includes(action.type));
-    },
+    hasDrawing,
     getDrawingDataUrl: canvas.getFlattenedDataUrl,
     setStatus,
     setAiStatus,
     setGenerating: (isGenerating) => {
       aiGenerating = isGenerating;
+      if (createMode.open) refreshCreation();
       updateGestureAiControls();
     },
   });
 
+  // Editing always resumes from a released gesture after a modal session.
+  // Older running Flask instances may still serve the cached toolbar template.
+  document.querySelector("#studioMode")?.remove();
+  const openWorksButton = document.querySelector("#openWorks");
+  openWorksButton.disabled = true;
+  draft.ready.catch(() => {}).finally(() => { openWorksButton.disabled = false; });
+  const createMode = document.querySelector("#createMode");
+  const lesson = document.querySelector("#lesson");
+  const collection = document.querySelector("#collection");
+  const lessons = createLessons({ t, video, cameraButton });
+  const library = createLibrary({
+    t,
+    personal: () => !restoring && !roomController.getCurrentRoom() && !roomController.isJoining(),
+    thumbnail: () => canvas.getFlattenedDataUrl(240, 180),
+    snapshot: () => structuredClone({ history: actionHistory, redo: roomController.getCurrentRoom() || roomController.isJoining() ? [] : redoStack }),
+    restore({ history, redo }) {
+      actionHistory.length = redoStack.length = 0;
+      for (const a of history) actionHistory.push(a);
+      for (const group of redo) redoStack.push(group);
+      canvas.redrawHistory();
+      canvas.fitToView();
+      draft.changed(false);
+      draft.flush();
+    },
+  });
+  [aiStyleSelect, aiSizeSelect, aiModelSelect].forEach((select, index) => {
+    select.hidden = false;
+    document.querySelectorAll("#aiChoices label")[index].append(select);
+  });
+  function refreshCreation() {
+    const empty = !hasDrawing();
+    document.querySelector("#createStart").disabled = empty || aiGenerating;
+    document.querySelector("#createHint").textContent = t(empty ? "ai_empty_canvas" : aiGenerating ? "ai_generating" : "ai_send");
+  }
+  function enterMode(value, gesture = false) {
+    document.querySelector("#intro")?.remove();
+    presentation.open(false);
+    finishStroke();
+    resetCameraGestureState();
+    if (value === "show") library.open(gesture);
+    if (value === "learn") lessons.open();
+    if (value === "ai") {
+      document.querySelector("#createSketch").src = canvas.getFlattenedDataUrl(800, 600);
+      refreshCreation();
+      createMode.showModal();
+    }
+  }
+  openWorksButton.onclick = () => enterMode("show");
+  const aiSettings = document.createElement("button");
+  aiSettings.type = "button";
+  aiSettings.className = "tool-button";
+  aiSettings.dataset.i18n = "mode_ai";
+  aiSettings.textContent = t("mode_ai");
+  document.querySelector("#areaButton").after(aiSettings);
+  aiSettings.onclick = () => {
+    aiSettings.closest("details").open = false;
+    enterMode("ai");
+  };
+  async function quickNewCanvas() {
+    if (creatingCanvas || restoring) return;
+    if (roomController.getCurrentRoom() || roomController.isJoining()) {
+      setStatus("room_hint", "ready");
+      return;
+    }
+    const app = document.querySelector("main.app");
+    creatingCanvas = app.inert = true;
+    try {
+      document.querySelector("#intro")?.remove();
+      presentation.open(false);
+      finishStroke();
+      resetCameraGestureState();
+      setStatus("work_busy", "ready");
+      const result = await library.newCanvas();
+      setStatus(result || "work_error", result ? "ready" : "error");
+    } catch (error) {
+      console.error(error);
+      setStatus("work_error", "error");
+    } finally {
+      creatingCanvas = app.inert = false;
+    }
+  }
+  const gestureLibrary = document.createElement("button");
+  gestureLibrary.type = "button";
+  gestureLibrary.className = "gesture-tool gesture-button";
+  gestureLibrary.dataset.gestureAction = "library";
+  gestureLibrary.dataset.i18n = "library";
+  gestureLibrary.textContent = t("library");
+  gestureLibrary.disabled = true;
+  draft.ready.catch(() => {}).finally(() => { gestureLibrary.disabled = false; });
+  gestureMenu.querySelector('[data-gesture-action="size"][data-size="24"]').after(gestureLibrary);
+  const gestureSave = gestureMenu.querySelector('[data-gesture-action="save"]');
+  for (const anchor of [openWorksButton, document.querySelector("#skipIntro"), gestureSave]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    if (anchor === gestureSave) {
+      button.className = "gesture-tool gesture-button compact";
+      button.dataset.gestureAction = "new-canvas";
+      anchor.after(button);
+    } else {
+      button.className = "tool-button quick-new";
+      button.onclick = quickNewCanvas;
+      anchor.before(button);
+    }
+    button.dataset.i18n = "new_canvas";
+    button.textContent = t("new_canvas");
+    button.disabled = true;
+    draft.ready.catch(() => {}).finally(() => { button.disabled = false; });
+    joinRoomButton.addEventListener("click", () => { button.disabled = true; });
+  }
+  document.querySelector("#openLab").addEventListener("click", () => {
+    presentation.open(false);
+  }, true);
+  for (const key of ["startLesson", "repeatLesson"]) {
+    document.getElementById(key).onclick = () => enterMode("learn");
+  }
+  for (const dialog of document.querySelectorAll(".studioModal, #lab")) {
+    dialog.querySelector("[data-close]")?.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("close", () => {
+      if (!presentation.active()) resetCameraGestureState();
+    });
+  }
+  document.querySelector("#compareWork").onclick = () => {
+    createMode.close();
+    presentation.open(true);
+  };
+  document.querySelector("#createStart").onclick = () => {
+    createMode.close();
+    aiImageController.generate();
+  };
   // --- Event listeners ---
 
   swatches.forEach((button) => {
@@ -926,7 +1201,7 @@ const getLanguage = window.getLanguage;
   document.querySelector("#precisionButton").addEventListener("click", togglePrecision);
   document.querySelector("#fillButton").addEventListener("click", () => setFill(!filling));
   document.querySelector("#smoothingLevel").addEventListener("change", resetDrawingGestureState);
-  document.querySelector("#gestureMenuToggle").addEventListener("click", () => { if (!presentation.active()) setMenuOpen(!menuOpen); });
+  menuToggle.addEventListener("click", () => { if (!presentation.active()) setMenuOpen(!menuOpen); });
   const gestureGuideToggle = document.querySelector("#gestureGuideToggle");
   const gestureGuideContent = document.querySelector("#gestureGuideContent");
   const gestureGuideStorageKey = "gesture-guide-expanded";
@@ -963,7 +1238,7 @@ const getLanguage = window.getLanguage;
     }
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape") return;
+    if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
     const disclosure = [...toolbarDisclosures].find((item) => item.open);
     if (disclosure) {
       disclosure.open = false;
@@ -986,7 +1261,17 @@ const getLanguage = window.getLanguage;
   navigator.mediaDevices?.addEventListener?.("devicechange", () => refreshCameraList());
   refreshCameraList();
   eraserButton.addEventListener("click", toggleEraser);
-  undoButton.addEventListener("click", undoDrawing);
+  undoButton.addEventListener("click", () => editHistory(false));
+  document.querySelector("#redoButton").addEventListener("click", () => editHistory(true));
+  document.addEventListener("keydown", event => {
+    if (creatingCanvas || !(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing ||
+        event.target.closest("input,textarea,select,[contenteditable]") ||
+        document.querySelector("dialog[open]") || presentation.active()) return;
+    const key = event.key.toLowerCase();
+    if (key !== "z" && key !== "y") return;
+    event.preventDefault();
+    editHistory(key === "y" || event.shiftKey);
+  });
   clearButton.addEventListener("click", () => clearDrawing());
   saveButton.addEventListener("click", saveDrawing);
   aiImageController.bindEvents();

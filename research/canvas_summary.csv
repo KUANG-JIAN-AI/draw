@@ -1,0 +1,4 @@
+﻿operation,n,median_ms,p95_ms
+redraw_1000,30,2.0,2.8
+fill,30,64.8,68.8
+png_1920_1440,30,16.25,18.2

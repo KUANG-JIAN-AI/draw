@@ -49,9 +49,21 @@ IMAGE_EXTENSIONS_BY_CONTENT_TYPE = {
 }
 
 action_history = {}
+redo_history = {}
+room_sequence = {}
 room_members = {}
 sid_room = {}
 _lock = RLock()
+
+
+def _next_order(room):
+    room_sequence[room] = room_sequence.get(room, 0) + 1
+    return room_sequence[room]
+
+
+def _broadcast_history(room):
+    visible = [{k: v for k, v in a.items() if k != "previous"} for a in action_history[room]]
+    emit("action_history", {"room": room, "history": visible}, room=room)
 
 
 def _decode_data_url(data_url):
@@ -209,6 +221,7 @@ def generate_image():
 
 
 def _remove_member(sid):
+    redo_history.pop(sid, None)
     room = sid_room.pop(sid, None)
     if room:
         leave_room(room)
@@ -217,6 +230,7 @@ def _remove_member(sid):
         if not room_members[room]:
             room_members.pop(room, None)
             action_history.pop(room, None)
+            room_sequence.pop(room, None)
 
 
 @socketio.on("join_room")
@@ -282,6 +296,8 @@ def handle_draw_line(data):
         if len(history) >= MAX_ACTIONS:
             emit("history_limit", {"room": room, "history": [{k: v for k, v in a.items() if k != "previous"} for a in history]})
             return
+        redo_history.pop(request.sid, None)
+        entry["order"] = _next_order(room)
         history.append(entry)
         emit("draw_line", {"room": room, "action": entry}, room=room, include_self=False)
 
@@ -327,6 +343,7 @@ def handle_finish_shape(data):
         entry = {key: first[key] for key in ("strokeId", "author", "color", "size", "erasing")}
         entry.update({key: data[key] for key in keys})
         entry.update(type="shape", shapeType=shape)
+        entry["order"] = first["order"]
         history[indices[0]] = entry
         for i in reversed(indices[1:]):
             del history[i]
@@ -352,6 +369,8 @@ def handle_fill(data):
         if len(history) >= MAX_ACTIONS:
             emit("history_limit", {"room": room, "history": [{k: v for k, v in a.items() if k != "previous"} for a in history]})
             return
+        redo_history.pop(request.sid, None)
+        entry["order"] = _next_order(room)
         history.append(entry)
         emit("fill", {"room": room, "action": entry}, room=room, include_self=False)
 
@@ -361,24 +380,62 @@ def handle_clear_canvas(data):
     room = _event_room(data)
     if room:
         with _lock:
+            for member in room_members[room]:
+                redo_history.pop(member["sid"], None)
             previous = [a for a in action_history[room] if a["type"] != "clear"]
-            action_history[room] = [{"type": "clear", "author": request.sid, "previous": previous}]
-            emit("action_history", {"room": room, "history": [{k: v for k, v in a.items() if k != "previous"} for a in action_history[room]]}, room=room)
+            action_history[room] = [{"type": "clear", "author": request.sid,
+                                     "order": _next_order(room), "previous": previous}]
+            _broadcast_history(room)
 
 
 @socketio.on("undo")
 def handle_undo(data):
     room = _event_room(data)
-    if room:
-        with _lock:
-            history = action_history[room]
-            own = next((a for a in reversed(history) if a.get("author") == request.sid), None)
-            if own:
-                if own["type"] == "clear":
-                    history[:] = own.get("previous", []) + [a for a in history if a is not own]
-                else:
-                    history[:] = [a for a in history if not (a.get("author") == request.sid and a.get("strokeId") == own["strokeId"])]
-            emit("action_history", {"room": room, "history": [{k: v for k, v in a.items() if k != "previous"} for a in history]}, room=room)
+    if not room:
+        return
+    with _lock:
+        history = action_history[room]
+        own = next((a for a in reversed(history) if a["author"] == request.sid), None)
+        if not own:
+            return
+        if own["type"] == "clear":
+            history[:] = own["previous"] + [a for a in history if a is not own]
+            removed = [{k: v for k, v in own.items() if k != "previous"}]
+        else:
+            removed = [a for a in history if a["author"] == request.sid and a.get("strokeId") == own["strokeId"]]
+            orders = {a["order"] for a in removed}
+            history[:] = [a for a in history if a["order"] not in orders]
+        redo_history.setdefault(request.sid, []).append(removed)
+        _broadcast_history(room)
+
+
+@socketio.on("redo")
+def handle_redo(data):
+    room = _event_room(data)
+    if not room:
+        return
+    with _lock:
+        stack = redo_history.get(request.sid)
+        if not stack:
+            return
+        group = stack[-1]
+        history = action_history[room]
+        # Replay in original order, preserving edits made by peers after a clear.
+        if group[0]["type"] == "clear":
+            marker = group[0]
+            marker["previous"] = [a for a in history if a["order"] < marker["order"]]
+            history[:] = [marker] + [a for a in history if a["order"] > marker["order"]]
+        elif len(history) + len(group) > MAX_ACTIONS:
+            emit("history_limit", {"room": room, "history": [
+                {k: v for k, v in a.items() if k != "previous"} for a in history]})
+            return
+        else:
+            marker = history[0] if history and history[0]["type"] == "clear" else None
+            target = marker["previous"] if marker and group[0]["order"] < marker["order"] else history
+            target.extend(group)
+            target.sort(key=lambda a: a["order"])
+        stack.pop()
+        _broadcast_history(room)
 
 
 @socketio.on("disconnect")

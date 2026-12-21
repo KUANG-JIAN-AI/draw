@@ -156,3 +156,37 @@ test('an active drawing pinch survives curled fingers and a brief ambiguous rele
   assert.equal(released.fist, true);
   frame(handPose('fist'), 1600);
 });
+
+test("a direct fist works without opening first, then locks until released", () => {
+  const latch = createFistLatch();
+  const fist = now => latch.update({fist:true, now});
+  for (let now=0;now<800;now+=100) assert.equal(fist(now).triggered,false);
+  assert.equal(fist(800).triggered,true);
+  assert.equal(fist(900).locked,true);
+  latch.update({missing:true,now:950});
+  assert.equal(fist(1000).locked,true);
+  latch.update({fist:false,now:1050});
+  latch.update({fist:false,now:1250});
+  fist(1300);
+  assert.equal(fist(1800).triggered,true);
+});
+
+test("fist progress pauses across short interruptions but a long dropout resets it", () => {
+  for (const gap of [{missing:true},{closing:true},{pinching:true},{fist:false}]) {
+    const latch = createFistLatch();
+    const fist = now => latch.update({fist:true, now});
+    latch.update({fist:false,now:0});
+    latch.update({fist:false,now:200});
+    fist(220);
+    assert.equal(fist(420).progress,.4);
+    latch.update({...gap,now:450});
+    assert.equal(fist(500).progress,.4);
+    assert.equal(fist(790).triggered,false);
+    assert.equal(fist(800).triggered,true);
+  }
+  const latch = createFistLatch();
+  latch.update({fist:true, now:0});
+  latch.update({fist:true, now:180});
+  latch.update({missing:true,now:200});
+  assert.equal(latch.update({fist:true,now:360}).progress,0);
+});

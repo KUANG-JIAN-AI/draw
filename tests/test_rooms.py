@@ -105,6 +105,43 @@ class RoomTests(unittest.TestCase):
         a.emit('leave_room', {})
         self.assertNotIn('bounded', server.action_history)
 
+    def test_redo_preserves_peer_order_and_invalidates_new_branch(self):
+        a, b, outsider = self.clients
+        for client in (a, b):
+            self.join(client, 'redo')
+        payload = {'room': 'redo'}
+        self.draw(a, 'redo', 'a')
+        self.draw(b, 'redo', 'b')
+        self.draw(a, 'redo', 'a')
+        a.emit('undo', payload)
+        outsider.emit('redo', payload)
+        b.emit('redo', payload)
+        self.assertEqual(len(server.action_history['redo']), 1)
+        self.draw(b, 'redo', 'c')
+        a.emit('redo', payload)
+        self.assertEqual([e['strokeId'] for e in server.action_history['redo']], ['a', 'b', 'a', 'c'])
+        a.emit('undo', payload)
+        self.draw(a, 'redo', 'd')
+        a.emit('redo', payload)
+        self.assertEqual([e['strokeId'] for e in server.action_history['redo']], ['b', 'c', 'd'])
+
+    def test_redo_clear_preserves_later_edits_and_room_switch_drops_stack(self):
+        a, b, _ = self.clients
+        self.join(a, 'r')
+        self.join(b, 'r')
+        payload = {'room': 'r'}
+        self.draw(b, 'r', 'before')
+        a.emit('clear_canvas', payload)
+        a.emit('undo', payload)
+        self.draw(b, 'r', 'after')
+        a.emit('redo', payload)
+        self.assertEqual([e.get('strokeId') for e in server.action_history['r']], [None, 'after'])
+        a.emit('undo', payload)
+        self.assertEqual([e['strokeId'] for e in server.action_history['r']], ['before', 'after'])
+        self.join(a, 'other')
+        a.emit('redo', {'room': 'other'})
+        self.assertEqual(server.action_history['other'], [])
+
     def test_reject_remote_image_sources(self):
         with self.assertRaises(ValueError):
             server._read_image_source('http://127.0.0.1/private')

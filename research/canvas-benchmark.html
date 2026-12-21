@@ -1,0 +1,27 @@
+<!doctype html><meta charset=utf-8><title>AirDraw Canvas benchmark</title>
+<canvas width="1920" height="1440"></canvas>
+<pre></pre>
+<script type="module">
+import {createCanvasController} from '../static/js/canvas.js';
+const surface=document.querySelector("canvas"), ctx=surface.getContext("2d");
+const history=Array.from({length:1000},(_,i)=>({
+  type:"draw_line",size:8,color:"#228899",
+  from:{x:.5+.36*Math.sin(i*.023),y:.5+.32*Math.sin(i*.057)},
+  to:{x:.5+.36*Math.sin((i+1)*.023),y:.5+.32*Math.sin((i+1)*.057)}
+}));
+const c=createCanvasController({drawingCanvas:surface,gestureCanvas:surface,actionHistory:history,getBrushStyle:()=>({})});
+const rows=["component,run,ms"];
+for (const task of ["redraw_1000","fill","png_1920_1440"]){
+  for(let run=-3;run<=30;run++){
+    if(task==="fill"){c.clear(); ctx.getImageData(0,0,1,1);}
+    if(task==="png_1920_1440")c.redrawHistory();
+    const begin=performance.now();
+    if(task==="redraw_1000") c.redrawHistory();
+    if(task==="fill") c.applyAction({type:"fill",from:{x:.5,y:.5},color:"#228899"});
+    if(task==="png_1920_1440" && c.getFlattenedDataUrl().length<2000)throw Error("Empty PNG");
+    if(task!=="png_1920_1440" && !ctx.getImageData(960,720,1,1).data[3])throw Error("Empty canvas");
+    if(run>0) rows.push([task,run,performance.now()-begin].join(","));
+  }
+}
+document.querySelector("pre").textContent=rows.join("\n");
+</script>

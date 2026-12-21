@@ -1,0 +1,2 @@
+batch,participant_code,date_local,camera,device,browser,lighting,hand,calibration_cm,measurement_tool,run_id_if_exception,notes
+P01,,,,,,,,40,,,

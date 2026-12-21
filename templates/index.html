@@ -19,6 +19,8 @@
 
         <div class="toolbar-strip">
           <button id="cameraButton" class="tool-button primary" type="button" data-i18n="camera_button">开启摄像头</button>
+          <button id="openWorks" class="tool-button" data-i18n="library"></button>
+          <button id="openLab" class="tool-button" data-i18n="lab_title">实验模式</button>
           <select id="cameraSelect" class="camera-select" aria-label="选择摄像头" data-i18n-label="camera_source">
             <option value="">默认摄像头</option>
           </select>
@@ -43,6 +45,7 @@
             <button id="fillButton" data-i18n="fill" class="tool-button" type="button" aria-pressed="false">区域填色</button>
             <button id="eraserButton" class="tool-button" type="button" aria-pressed="false" data-i18n="eraser">橡皮</button>
             <button id="undoButton" class="tool-button" type="button" data-i18n="undo">撤销</button>
+            <button id="redoButton" class="tool-button" data-i18n="redo">重做</button>
             <button id="generateButton" class="tool-button primary" type="button" data-i18n="ai_generate">AI 生成</button>
           </div>
         </div>
@@ -64,9 +67,10 @@
             <summary class="tool-button"><span data-i18n="toolbar_more">更多</span></summary>
             <div class="toolbar-panel">
               <div class="tool-group comfort-tools">
-                <label><span data-i18n="smoothing">防抖</span> <select id="smoothingLevel" aria-label="防抖强度" data-i18n-label="smoothing"><option value="0" data-i18n="smoothing_off">关闭</option><option value="0.55" selected data-i18n="smoothing_medium">适中</option><option value="0.3" data-i18n="smoothing_strong">强</option></select></label>
+                <label><span data-i18n="smoothing">防抖</span> <select id="smoothingLevel" aria-label="防抖强度" data-i18n-label="smoothing"><option value="auto" selected data-i18n="smoothing_auto">自适应</option><option value="0" data-i18n="smoothing_off">关闭</option><option value="0.55" data-i18n="smoothing_medium">适中</option><option value="0.3" data-i18n="smoothing_strong">强</option></select></label>
                 <button id="precisionButton" data-i18n="precision_mode" class="tool-button" type="button" aria-pressed="false">精细模式</button>
               </div>
+              <button id="areaButton" class="tool-button" data-i18n="area_title"></button>
               <div class="toolbar-panel-actions">
                 <button id="clearButton" class="tool-button danger" type="button" data-i18n="clear">清空</button>
                 <button id="saveButton" class="tool-button" type="button" data-i18n="save">保存</button>
@@ -100,6 +104,7 @@
             <p data-i18n="intro_hint">捏合落笔，张掌移动。让 AI 为你的草图上色。</p>
             <div class="intro-actions">
               <button id="startStudio" type="button" data-i18n="camera_button">开启摄像头</button>
+              <button id="startLesson" data-i18n="learn"></button>
               <button id="skipIntro" type="button" data-i18n="enter_canvas">进入画布</button>
             </div>
           </div>
@@ -111,6 +116,7 @@
             <span data-i18n="guide_title">手势指南</span>
           </button>
           <div id="gestureGuideContent" class="gesture-guide-content" role="region" aria-labelledby="gestureGuideToggle" tabindex="0" hidden>
+            <button id="repeatLesson" class="tool-button" data-i18n="learn"></button>
             <p data-i18n="guide_intro">开启摄像头，把整只手放进画面。</p>
             <p data-i18n="guide_boundary">让整只手尽量留在虚线框内。</p>
             <ul>
@@ -131,6 +137,20 @@
 
         <div class="camera-preview" aria-label="摄像头预览">
           <video id="cameraView" playsinline muted></video>
+          <details id="rangeMeter">
+            <summary></summary>
+            <section>
+              <strong data-i18n="range_title"></strong>
+              <p data-i18n="range_help"></p>
+              <label><span data-i18n="range_ref"></span> <input type="number" min="1" max="500" step="0.1" value="40" required> cm</label>
+              <button type="button" data-i18n="range_cal"></button>
+              <p class="rangeStats"></p>
+              <label><span data-i18n="range_truth"></span> <input type="number" min="1" max="500" step="0.1"> cm</label>
+              <div><button type="button"></button>
+              <button type="button" data-i18n="range_csv"></button></div>
+              <small data-i18n="range_note"></small>
+            </section>
+          </details>
         </div>
 
         <button id="gestureMenuToggle" class="tool-button gesture-menu-toggle" type="button" aria-expanded="false" aria-controls="gestureMenu" data-i18n="menu_tools">工具</button>
@@ -156,6 +176,7 @@
             <button class="gesture-tool gesture-button" type="button" data-gesture-action="fill" data-i18n="fill">填色</button>
             <button class="gesture-tool gesture-button" type="button" data-gesture-action="eraser" data-i18n="eraser">橡皮</button>
             <button class="gesture-tool gesture-button" type="button" data-gesture-action="undo" data-i18n="undo">撤销</button>
+            <button class="gesture-tool gesture-button" type="button" data-gesture-action="redo" data-i18n="redo">重做</button>
             <button class="gesture-tool gesture-button danger" type="button" data-gesture-action="clear" data-i18n="clear">清空</button>
             <button class="gesture-tool gesture-button" type="button" data-gesture-action="save" data-i18n="save">保存</button>
           </div>
@@ -180,6 +201,7 @@
 
         <div class="hud" aria-live="polite">
           <span id="statusDot" class="status-dot"></span>
+          <small id="draftStatus" hidden></small>
           <span id="statusText" data-i18n="menu_canvas_hint">先开启摄像头；松开捏合后握拳打开工具，捏合画画，张掌拖动画布</span>
           <div id="membersList" class="members-list"></div>
         </div>
@@ -244,6 +266,87 @@
       </section>
     </main>
 
+    <dialog id="lesson" class="studioModal" aria-labelledby="lessonTitle">
+      <header><h2 id="lessonTitle" data-i18n="learn"></h2><button data-close data-i18n="back_draw"></button></header>
+      <div class="practice"><video autoplay muted playsinline></video><span id="lessonIcon"></span></div>
+      <h3 id="lessonStep"></h3><p id="lessonHint"></p>
+      <progress id="lessonProgress" value="0" max="1"></progress>
+      <p id="lessonStatus" role="status"></p>
+      <div class="studioRow"><button id="lessonCamera"></button><button id="lessonPrev" data-i18n="lesson_prev"></button><button id="lessonNext" class="accent"></button></div>
+    </dialog>
+
+    <dialog id="createMode" class="studioModal" aria-labelledby="createTitle">
+      <header><h2 id="createTitle" data-i18n="mode_ai"></h2><button data-close data-i18n="back_draw"></button></header>
+      <img id="createSketch" alt="">
+      <div class="studioRow" id="aiChoices">
+        <label><span data-i18n="ai_style_label"></span></label>
+        <label><span data-i18n="ai_size_label"></span></label>
+        <label><span data-i18n="ai_model_label"></span></label>
+      </div>
+      <label><span data-i18n="idea"></span><input id="idea" maxlength="600"></label>
+      <p id="createHint"></p>
+      <div class="studioRow"><button id="compareWork" data-i18n="ai_preview"></button><button id="createStart" class="accent" data-i18n="ai_generate"></button></div>
+    </dialog>
+
+    <dialog id="collection" class="studioModal" aria-labelledby="libraryTitle">
+      <header><h2 id="libraryTitle" data-i18n="mode_show"></h2><button data-close data-i18n="back_draw"></button></header>
+      <div class="libraryLayout">
+        <aside>
+          <div class="studioRow"><button id="storeWork" class="accent" data-i18n="store_work"></button><button id="newWork" data-i18n="new_work"></button></div>
+          <input id="findWork" type="search" data-i18n-placeholder="find_work" data-i18n-label="find_work">
+          <div id="workList"></div>
+        </aside>
+        <section>
+          <h3 id="workTitle"></h3>
+          <div id="replayScreen">
+            <canvas width="1920" height="1440" id="replayCanvas"></canvas>
+            <div class="studioRow">
+              <button id="playWork" class="accent" data-i18n="play_work"></button>
+              <button id="restartWork" data-i18n="restart_work"></button>
+              <input type="range" id="seekWork" min="0" step="1" data-i18n-label="seek_work">
+              <output id="replayTime"></output>
+              <select id="speedWork" data-i18n-label="speed_work"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+              <button id="fullWork" data-i18n="expand_view"></button>
+            </div>
+          </div>
+          <div class="studioRow">
+            <button id="editWork" data-i18n="edit_work"></button><button id="renameWork" data-i18n="rename_work"></button>
+            <button id="exportWork" data-i18n="save_work"></button><button id="removeWork" data-i18n="remove_work"></button>
+          </div>
+          <p id="workNotice" role="status"></p>
+        </section>
+      </div>
+    </dialog>
+
+    <dialog id="areaDialog" aria-labelledby="areaHeading">
+      <h2 id="areaHeading" data-i18n="area_title"></h2>
+      <p role="status"></p>
+      <div class="areaFrame"><video muted playsinline autoplay></video><i hidden></i></div>
+      <button id="areaCapture" autofocus data-i18n="area_capture"></button>
+      <button id="areaReset" data-i18n="area_reset"></button>
+      <button id="areaCancel" data-i18n="area_cancel"></button>
+    </dialog>
+    <dialog id="lab" aria-labelledby="labTitle">
+      <header><h2 id="labTitle" data-i18n="lab_title"></h2><button id="labExit" data-i18n="lab_exit"></button></header>
+      <div class="labGrid">
+        <aside>
+          <video muted playsinline autoplay></video>
+          <button id="labCamera"></button>
+          <div id="labReading"></div>
+          <div id="labControls"></div>
+          <p id="labStorage" role="status"></p>
+        </aside>
+        <article>
+          <div class="labTools">
+            <select id="labHistory" data-i18n-label="lab_history"></select>
+            <button id="labCsv" data-i18n="range_csv" disabled></button>
+            <button id="labReport" data-i18n="lab_report" disabled></button>
+          </div>
+          <div id="labResults"></div>
+          <div id="labComparison"></div>
+        </article>
+      </div>
+    </dialog>
     <script src="{{ url_for('static', filename='hands.js') }}"></script>
     <script src="{{ url_for('static', filename='socket.io.min.js') }}"></script>
     <script src="{{ url_for('static', filename='i18n.js') }}"></script>

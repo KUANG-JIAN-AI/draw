@@ -79,37 +79,60 @@ export function createHandGestureTracker() {
 }
 
 export function createFistLatch(holdMs = 500, releaseMs = 180) {
-  let started = null, released = null, armed = false, pinchStarted = null;
+  let started, released, pinched, interrupted, lastFist;
+  let armed = false, locked = false;
+  const graceMs = 130;
+  function clearHold() {
+    started = interrupted = lastFist = null;
+  }
+  function reset() {
+    clearHold();
+    released = pinched = null;
+    armed = locked = false;
+  }
+  reset();
   return {
-    reset() { started = released = pinchStarted = null; armed = false; },
-    update({ fist, pinching, closing = false, now }) {
-      // A partially closed hand may look like a pinch for arbitrarily long.
-      // Preserve readiness while curling; only an actual drawing pose disarms.
-      if (closing) {
-        started = null;
-        pinchStarted = null;
-        released = null;
-        return { progress: 0, triggered: false };
-      }
+    reset,
+    update({ fist, pinching, closing = false, missing = false, now }) {
       if (!fist) {
-        started = null;
-        if (!pinching) {
-          pinchStarted = null;
-          released ??= now;
-          if (now - released >= releaseMs) armed = true;
-        } else {
+        if (started != null) {
+          interrupted ??= now;
+          if (now - interrupted >= graceMs) clearHold();
+        }
+        if (closing || missing) {
+          pinched = released = null;
+          if (missing && started == null) armed = false;
+        } else if (pinching) {
           released = null;
-          pinchStarted ??= now;
-          if (now - pinchStarted >= 250) armed = false;
+          pinched ??= now;
+          if (now - pinched >= 250) armed = false;
+        } else {
+          pinched = null;
+          released ??= now;
+          if (now - released >= releaseMs) {
+            armed = true;
+            locked = false;
+          }
         }
         return { progress: 0, triggered: false };
       }
-      released = pinchStarted = null;
-      if (!armed) return { progress: 0, triggered: false };
+      released = pinched = null;
+      if (locked) return { progress: 0, triggered: false, locked: true };
+      // Don't count ambiguous or untracked time as a held fist.
+      if (interrupted != null) {
+        if (now - interrupted >= graceMs) clearHold();
+        else started += now - lastFist;
+        interrupted = null;
+      }
+      if (!armed && lastFist != null && now - lastFist > 250) clearHold();
       started ??= now;
-      const progress = Math.min(1, (now - started) / holdMs);
+      lastFist = now;
+      // A direct fist (e.g. right after drawing) needs a longer deliberate hold.
+      const progress = Math.min(1, (now - started) / (armed ? holdMs : holdMs + 300));
       if (progress === 1) {
-        armed = false; started = null;
+        clearHold();
+        armed = false;
+        locked = true;
         return { progress, triggered: true };
       }
       return { progress, triggered: false };
